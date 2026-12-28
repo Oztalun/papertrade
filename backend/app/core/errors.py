@@ -1,0 +1,19 @@
+from fastapi import HTTPException
+
+MESSAGES = {
+    "UNAUTHORIZED": (401, "로그인이 필요합니다."),
+    "EMAIL_TAKEN": (409, "이미 가입된 이메일입니다."),
+    "INVALID_CREDENTIALS": (401, "이메일 또는 비밀번호가 올바르지 않습니다."),
+    "ASSET_NOT_FOUND": (404, "종목을 찾을 수 없습니다."),
+    "ORDER_NOT_FOUND": (404, "주문을 찾을 수 없습니다."),
+    "ORDER_NOT_PENDING": (409, "대기 중인 주문이 아닙니다."),
+    "INSUFFICIENT_CASH": (422, "잔액이 부족합니다."),
+    "INSUFFICIENT_QUANTITY": (422, "매도 가능 수량이 부족합니다."),
+    "TRADING_HALTED": (422, "거래가 정지된 종목입니다."),
+    "MARKET_DATA_ERROR": (502, "시세를 조회할 수 없습니다."),
+}
+
+
+def api_error(code: str) -> HTTPException:
+    status, message = MESSAGES[code]
+    return HTTPException(status_code=status, detail={"code": code, "message": message})
