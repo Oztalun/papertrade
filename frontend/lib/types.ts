@@ -1,0 +1,122 @@
+// docs/api-specification.md의 타입. 금액·가격·비율은 Decimal 문자열, 수량은 정수.
+export type Decimal = string;
+
+export interface User {
+  id: number | string;
+  email: string;
+  nickname: string;
+  created_at: string;
+}
+
+export interface Account {
+  id: number | string;
+  currency: string;
+  balance: Decimal;
+  reserved_amount: Decimal;
+  available: Decimal;
+  initial_cash: Decimal;
+  created_at: string;
+}
+
+export interface Asset {
+  id: number | string;
+  symbol: string;
+  name: string;
+  market: "KOSPI" | "KOSDAQ";
+  currency: string;
+  is_active: boolean;
+}
+
+export interface Quote {
+  symbol: string;
+  price: Decimal;
+  open: Decimal;
+  high: Decimal;
+  low: Decimal;
+  change: Decimal;
+  change_rate: Decimal;
+  volume: number;
+  currency: string;
+  source: string;
+  is_realtime: boolean;
+  captured_at: string;
+}
+
+export interface MarketStatus {
+  is_open: boolean;
+  closes_at: string | null;
+  next_open_at: string | null;
+}
+
+export type Side = "BUY" | "SELL";
+export type OrderStatus = "PENDING" | "FILLED" | "REJECTED" | "CANCELED";
+
+export interface Order {
+  id: number | string;
+  client_order_id: string;
+  symbol: string;
+  name: string;
+  side: Side;
+  quantity: number;
+  filled_quantity: number;
+  status: OrderStatus;
+  reference_price: Decimal | null;
+  reserved_amount: Decimal | null;
+  reject_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Trade {
+  id: number | string;
+  order_id: number | string;
+  symbol: string;
+  name: string;
+  side: Side;
+  quantity: number;
+  price: Decimal;
+  currency: string;
+  fee: Decimal;
+  total_amount: Decimal;
+  realized_pnl: Decimal | null;
+  created_at: string;
+}
+
+export interface Holding {
+  symbol: string;
+  name: string;
+  quantity: number;
+  reserved_quantity: number;
+  total_cost: Decimal;
+  average_price: Decimal;
+  current_price: Decimal | null;
+  value: Decimal | null;
+  unrealized_pnl: Decimal | null;
+  return_rate: Decimal | null;
+  quote_captured_at: string | null;
+}
+
+export interface Portfolio {
+  balance: Decimal;
+  reserved_amount: Decimal;
+  available: Decimal;
+  holdings_value: Decimal;
+  total_value: Decimal;
+  unrealized_pnl: Decimal;
+  realized_pnl: Decimal;
+  principal: Decimal;
+  return_rate: Decimal;
+  holdings: Holding[];
+}
+
+export interface Snapshot {
+  snapshot_date: string;
+  cash_value: Decimal;
+  holdings_value: Decimal;
+  total_value: Decimal;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+}
