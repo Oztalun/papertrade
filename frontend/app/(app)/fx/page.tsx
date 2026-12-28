@@ -80,12 +80,12 @@ export default function FxPage() {
               <tbody>
                 {history.data.items.map((x) => (
                   <tr key={x.id}>
-                    <td>{formatDateTime(x.created_at)}</td>
-                    <td>{money(x.from_currency, x.from_amount)}</td>
-                    <td>{money(x.to_currency, x.to_amount)}</td>
-                    <td>{formatKRW(x.rate)}</td>
-                    <td>{money(x.from_currency, x.fee)}</td>
-                    <td>
+                    <td data-label="시각">{formatDateTime(x.created_at)}</td>
+                    <td data-label="보낸 금액">{money(x.from_currency, x.from_amount)}</td>
+                    <td data-label="받은 금액">{money(x.to_currency, x.to_amount)}</td>
+                    <td data-label="환율">{formatKRW(x.rate)}</td>
+                    <td data-label="수수료">{money(x.from_currency, x.fee)}</td>
+                    <td data-label="환실현 손익">
                       <Signed value={x.realized_pnl} />
                     </td>
                   </tr>

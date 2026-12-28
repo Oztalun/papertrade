@@ -95,10 +95,10 @@ export function AssetChart() {
             <tbody>
               {[...points].reverse().map((s) => (
                 <tr key={s.snapshot_date}>
-                  <td>{s.snapshot_date}</td>
-                  <td>{formatKRW(s.cash_value)}</td>
-                  <td>{formatKRW(s.holdings_value)}</td>
-                  <td>{formatKRW(s.total_value)}</td>
+                  <td data-label="날짜">{s.snapshot_date}</td>
+                  <td data-label="현금(USD 환산 포함)">{formatKRW(s.cash_value)}</td>
+                  <td data-label="주식">{formatKRW(s.holdings_value)}</td>
+                  <td data-label="총자산">{formatKRW(s.total_value)}</td>
                 </tr>
               ))}
             </tbody>

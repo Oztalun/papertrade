@@ -25,4 +25,29 @@ body {
   .table {
     @apply w-full text-sm whitespace-nowrap [&_td]:border-t [&_td]:border-slate-100 [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-slate-500;
   }
+  /* 좁은 화면에서는 가로로 밀지 않도록 행을 카드처럼 쌓고, td의 data-label을 항목 이름으로 쓴다. */
+  @media (width < 40rem) {
+    .table,
+    .table tbody,
+    .table tr {
+      display: block;
+    }
+    .table thead {
+      display: none;
+    }
+    .table tr {
+      @apply border-t border-slate-200 py-2;
+    }
+    .table td {
+      @apply flow-root border-0 px-0 py-0.5 text-right whitespace-normal;
+      overflow-wrap: anywhere;
+    }
+    .table td::before {
+      content: attr(data-label);
+      @apply float-left mr-3 text-slate-500;
+    }
+    .table td:empty {
+      display: none;
+    }
+  }
 }

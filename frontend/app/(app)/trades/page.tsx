@@ -38,20 +38,20 @@ export default function TradesPage() {
               <tbody>
                 {data.items.map((t) => (
                   <tr key={t.id}>
-                    <td>{formatDateTime(t.created_at)}</td>
-                    <td>
+                    <td data-label="체결 시각">{formatDateTime(t.created_at)}</td>
+                    <td data-label="종목">
                       <Link className="underline" href={`/stocks/${t.symbol}`}>
                         {t.name}
                       </Link>
                     </td>
-                    <td>
+                    <td data-label="구분">
                       <SideLabel side={t.side} />
                     </td>
-                    <td>{formatNumber(t.quantity)}</td>
-                    <td>{formatKRW(t.price)}</td>
-                    <td>{formatKRW(t.total_amount)}</td>
-                    <td>{formatKRW(t.fee)}</td>
-                    <td>
+                    <td data-label="수량">{formatNumber(t.quantity)}</td>
+                    <td data-label="가격">{formatKRW(t.price)}</td>
+                    <td data-label="거래 금액">{formatKRW(t.total_amount)}</td>
+                    <td data-label="수수료">{formatKRW(t.fee)}</td>
+                    <td data-label="실현 손익">
                       <Signed value={t.realized_pnl} />
                     </td>
                   </tr>
