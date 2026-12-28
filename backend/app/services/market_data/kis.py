@@ -14,6 +14,10 @@ BASE_URLS = {
 KST = timezone(timedelta(hours=9))
 # 만료 직전 토큰으로 호출하지 않도록 여유를 둔다
 TOKEN_REFRESH_MARGIN = timedelta(minutes=10)
+# 토큰 발급은 호출 제한이 엄격해 실패 뒤 바로 다시 요청하지 않는다
+TOKEN_RETRY_COOLDOWN = timedelta(seconds=60)
+# 초당 호출 제한에 걸리지 않게 시세 요청 간격을 둔다 (한도보다 낮춰 잡은 값)
+MAX_CALLS_PER_SECOND = {"real": 15, "paper": 1}
 
 
 class KisProvider:
@@ -36,12 +40,26 @@ class KisProvider:
         self._token: str | None = None
         self._token_expires_at: datetime | None = None
         self._token_lock = asyncio.Lock()
+        self._token_retry_at: datetime | None = None
+        self._interval = 1 / MAX_CALLS_PER_SECOND[env]
+        self._next_call_at = 0.0
+        self._throttle_lock = asyncio.Lock()
+
+    async def _throttle(self) -> None:
+        async with self._throttle_lock:
+            loop = asyncio.get_running_loop()
+            if (wait := self._next_call_at - loop.time()) > 0:
+                await asyncio.sleep(wait)
+            self._next_call_at = loop.time() + self._interval
 
     async def _get_token(self) -> str:
         async with self._token_lock:
             now = datetime.now(timezone.utc)
             if self._token and self._token_expires_at - TOKEN_REFRESH_MARGIN > now:
                 return self._token
+            if self._token_retry_at and now < self._token_retry_at:
+                raise MarketDataError("KIS 토큰 발급 재시도 대기 중")
+            self._token_retry_at = now + TOKEN_RETRY_COOLDOWN
 
             res = await self._client.post(
                 "/oauth2/tokenP",
@@ -63,6 +81,7 @@ class KisProvider:
 
     async def get_quote(self, symbol: str) -> Quote:
         token = await self._get_token()
+        await self._throttle()
         res = await self._client.get(
             "/uapi/domestic-stock/v1/quotations/inquire-price",
             headers={

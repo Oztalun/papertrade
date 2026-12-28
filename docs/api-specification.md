@@ -141,5 +141,8 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 
 - 초과 시 429 `{"detail": {"code": "RATE_LIMITED", ...}}`와 `Retry-After` 헤더(초).
 - 로그인·가입은 IP당 1분 10회, 주문·환전은 사용자당 1분 60회.
+- 로그인과 가입, 주문과 환전은 각각 횟수를 합산한다. 주문 취소는 제한하지 않는다.
+- 비밀번호는 1024자 이하다 (422 입력 검증 오류).
+- 처리하지 못한 서버 오류는 500 `{"detail": {"code": "INTERNAL_ERROR", ...}}`다.
 - 비활성 사용자는 로그인 401 INVALID_CREDENTIALS, 기존 쿠키 요청은 401.
 
