@@ -14,6 +14,7 @@ const statusName: Record<OrderStatus, string> = {
   FILLED: "체결",
   REJECTED: "거부",
   CANCELED: "취소",
+  EXPIRED: "만료",
 };
 
 export default function OrdersPage() {
@@ -42,7 +43,7 @@ export default function OrdersPage() {
     <>
       <h1 className="text-xl font-bold">주문 내역</h1>
       <div className="flex gap-1">
-        {(["", "PENDING", "FILLED", "REJECTED", "CANCELED"] as const).map((status) => (
+        {(["", "PENDING", "FILLED", "REJECTED", "CANCELED", "EXPIRED"] as const).map((status) => (
           <button key={status} className="tab" aria-pressed={filter.status === status} onClick={() => setFilter({ status, offset: 0 })}>
             {status ? statusName[status] : "전체"}
           </button>
@@ -61,6 +62,8 @@ export default function OrdersPage() {
                   <th>접수 시각</th>
                   <th>종목</th>
                   <th>구분</th>
+                  <th>유형</th>
+                  <th>지정가</th>
                   <th>체결/주문</th>
                   <th>접수 가격</th>
                   <th>예약 금액</th>
@@ -80,6 +83,8 @@ export default function OrdersPage() {
                     <td>
                       <SideLabel side={o.side} />
                     </td>
+                    <td>{o.order_type === "LIMIT" ? "지정가" : "시장가"}</td>
+                    <td>{formatKRW(o.limit_price)}</td>
                     <td>
                       {formatNumber(o.filled_quantity)} / {formatNumber(o.quantity)}
                     </td>
