@@ -14,7 +14,9 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    false,
     func,
+    true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -50,6 +52,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     nickname: Mapped[str] = mapped_column(String(50))
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default=false())
+    is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -76,6 +80,8 @@ class AccountBalance(Base):
     currency: Mapped[str] = mapped_column(String(3), default="KRW")
     balance: Mapped[Decimal]
     reserved_amount: Mapped[Decimal] = mapped_column(default=Decimal(0))
+    # USD 잔액의 원화 취득 원가 (KRW 행은 0)
+    cost_krw: Mapped[Decimal] = mapped_column(default=Decimal(0), server_default="0")
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
     @property
@@ -120,8 +126,10 @@ class Order(Base):
         UniqueConstraint("account_id", "client_order_id"),
         CheckConstraint("side IN ('BUY', 'SELL')", name="side"),
         CheckConstraint(
-            "status IN ('PENDING', 'FILLED', 'REJECTED', 'CANCELED')", name="status"
+            "status IN ('PENDING', 'FILLED', 'REJECTED', 'CANCELED', 'EXPIRED')", name="status"
         ),
+        CheckConstraint("order_type IN ('MARKET', 'LIMIT')", name="order_type"),
+        CheckConstraint("(order_type = 'LIMIT') = (limit_price IS NOT NULL)", name="limit_price"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("reserved_amount >= 0", name="reserved_nonnegative"),
         Index(None, "status", "created_at"),
@@ -133,6 +141,8 @@ class Order(Base):
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"))
     client_order_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     side: Mapped[str] = mapped_column(String(4))
+    order_type: Mapped[str] = mapped_column(String(6), default="MARKET", server_default="MARKET")
+    limit_price: Mapped[Decimal | None]
     quantity: Mapped[int]
     status: Mapped[str] = mapped_column(String(10))
     reference_price: Mapped[Decimal | None]
@@ -242,19 +252,42 @@ class Watchlist(Base):
     created_at: Mapped[datetime] = created_at_column()
 
 
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('ORDER_FILLED', 'ORDER_EXPIRED', 'ORDER_REJECTED', 'CASH_GRANT')",
+            name="type",
+        ),
+        Index(None, "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    type: Mapped[str] = mapped_column(String(20))
+    message: Mapped[str] = mapped_column(String(200))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"))
+    is_read: Mapped[bool] = mapped_column(default=False, server_default=false())
+    created_at: Mapped[datetime] = created_at_column()
+
+
 class FxExchange(Base):
     """확장 단계(v0.6)."""
 
     __tablename__ = "fx_exchanges"
+    __table_args__ = (UniqueConstraint("account_id", "client_exchange_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    client_exchange_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     from_currency: Mapped[str] = mapped_column(String(3))
     to_currency: Mapped[str] = mapped_column(String(3))
     from_amount: Mapped[Decimal]
     to_amount: Mapped[Decimal]
     rate: Mapped[Decimal] = mapped_column(RATE)
     fee: Mapped[Decimal]
+    # 달러를 원화로 바꿀 때만
+    realized_pnl: Mapped[Decimal | None]
     created_at: Mapped[datetime] = created_at_column()
 
 

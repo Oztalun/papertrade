@@ -28,6 +28,11 @@ class Portfolio(BaseModel):
     realized_pnl: Decimal
     principal: Decimal
     return_rate: Decimal
+    usd_balance: Decimal
+    usd_value_krw: Decimal
+    fx_rate: Decimal | None
+    fx_unrealized_pnl: Decimal
+    fx_realized_pnl: Decimal
     holdings: list[Holding]
 
 

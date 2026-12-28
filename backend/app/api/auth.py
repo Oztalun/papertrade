@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_session
+from app.api.deps import get_current_user, get_session, limit_auth
 from app.core.errors import api_error
 from app.core.security import (
     COOKIE_NAME,
@@ -32,7 +32,12 @@ def set_auth_cookie(request: Request, response: Response, user_id: int) -> None:
     )
 
 
-@router.post("/signup", response_model=schemas.User, status_code=201)
+@router.post(
+    "/signup",
+    response_model=schemas.User,
+    status_code=201,
+    dependencies=[Depends(limit_auth)],
+)
 async def signup(
     body: schemas.SignupRequest,
     request: Request,
@@ -54,7 +59,7 @@ async def signup(
     return user
 
 
-@router.post("/login", response_model=schemas.User)
+@router.post("/login", response_model=schemas.User, dependencies=[Depends(limit_auth)])
 async def login(
     body: schemas.LoginRequest,
     request: Request,
@@ -63,7 +68,7 @@ async def login(
 ):
     user = (await session.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
     password_hash = user.password_hash if user else DUMMY_HASH
-    if not verify_password(password_hash, body.password) or user is None:
+    if not verify_password(password_hash, body.password) or user is None or not user.is_active:
         raise api_error("INVALID_CREDENTIALS")
     set_auth_cookie(request, response, user.id)
     return user

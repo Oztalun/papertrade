@@ -9,6 +9,8 @@ type Value = string | number | null | undefined;
 
 export const formatNumber = (value: Value) => (value == null ? "—" : number.format(Number(value)));
 export const formatKRW = (value: Value) => (value == null ? "—" : `${formatNumber(value)}원`);
+export const formatUSD = (value: Value) =>
+  value == null ? "—" : `${Number(value).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
 export const formatDateTime = (iso: string | null) => (iso ? dateTime.format(new Date(iso)) : "—");
 
 export function formatSigned(value: Value, suffix = "원") {

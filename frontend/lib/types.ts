@@ -2,14 +2,15 @@
 export type Decimal = string;
 
 export interface User {
-  id: number | string;
+  id: number;
   email: string;
   nickname: string;
+  is_admin: boolean;
   created_at: string;
 }
 
 export interface Account {
-  id: number | string;
+  id: number;
   currency: string;
   balance: Decimal;
   reserved_amount: Decimal;
@@ -19,7 +20,7 @@ export interface Account {
 }
 
 export interface Asset {
-  id: number | string;
+  id: number;
   symbol: string;
   name: string;
   market: "KOSPI" | "KOSDAQ";
@@ -49,27 +50,30 @@ export interface MarketStatus {
 }
 
 export type Side = "BUY" | "SELL";
-export type OrderStatus = "PENDING" | "FILLED" | "REJECTED" | "CANCELED";
+export type OrderStatus = "PENDING" | "FILLED" | "REJECTED" | "CANCELED" | "EXPIRED";
+export type OrderType = "MARKET" | "LIMIT";
 
 export interface Order {
-  id: number | string;
+  id: number;
   client_order_id: string;
   symbol: string;
   name: string;
   side: Side;
+  order_type: OrderType;
+  limit_price: Decimal | null;
   quantity: number;
   filled_quantity: number;
   status: OrderStatus;
   reference_price: Decimal | null;
-  reserved_amount: Decimal | null;
+  reserved_amount: Decimal;
   reject_reason: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface Trade {
-  id: number | string;
-  order_id: number | string;
+  id: number;
+  order_id: number;
   symbol: string;
   name: string;
   side: Side;
@@ -106,6 +110,11 @@ export interface Portfolio {
   realized_pnl: Decimal;
   principal: Decimal;
   return_rate: Decimal;
+  usd_balance: Decimal;
+  usd_value_krw: Decimal;
+  fx_rate: Decimal | null;
+  fx_unrealized_pnl: Decimal;
+  fx_realized_pnl: Decimal;
   holdings: Holding[];
 }
 
@@ -114,6 +123,78 @@ export interface Snapshot {
   cash_value: Decimal;
   holdings_value: Decimal;
   total_value: Decimal;
+}
+
+export interface RankingEntry {
+  rank: number;
+  nickname: string;
+  total_value: Decimal;
+  return_rate: Decimal;
+  is_me: boolean;
+}
+
+export interface WatchItem {
+  symbol: string;
+  name: string;
+  market: Asset["market"];
+  created_at: string;
+}
+
+export type NotificationType = "ORDER_FILLED" | "ORDER_EXPIRED" | "ORDER_REJECTED" | "CASH_GRANT";
+
+export interface Notification {
+  id: number;
+  type: NotificationType;
+  message: string;
+  order_id: number | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationPage extends Page<Notification> {
+  unread_count: number;
+}
+
+export interface AdminUser {
+  id: number;
+  email: string;
+  nickname: string;
+  is_admin: boolean;
+  is_active: boolean;
+  balance: Decimal;
+  created_at: string;
+}
+
+export type Currency = "KRW" | "USD";
+
+export interface FxRate {
+  base_currency: "USD";
+  quote_currency: "KRW";
+  rate: Decimal;
+  source: string;
+  captured_at: string;
+}
+
+export interface FxExchange {
+  id: number;
+  client_exchange_id: string;
+  from_currency: Currency;
+  to_currency: Currency;
+  from_amount: Decimal;
+  to_amount: Decimal;
+  rate: Decimal;
+  fee: Decimal;
+  realized_pnl: Decimal | null;
+  created_at: string;
+}
+
+export interface FxWallet {
+  krw_available: Decimal;
+  usd_balance: Decimal;
+  usd_cost_krw: Decimal;
+  usd_value_krw: Decimal | null;
+  unrealized_pnl: Decimal | null;
+  realized_pnl: Decimal;
 }
 
 export interface Page<T> {

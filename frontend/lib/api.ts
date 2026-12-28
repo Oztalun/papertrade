@@ -1,4 +1,5 @@
 export const UNAUTHORIZED_EVENT = "papertrade:unauthorized";
+export const NOTIFICATIONS_CHANGED_EVENT = "papertrade:notifications-changed";
 
 export class ApiError extends Error {
   status: number;
@@ -12,7 +13,12 @@ export class ApiError extends Error {
 }
 
 /** 오류 본문 3가지를 처리한다: {code, message}, FastAPI 422 배열, 문자열 detail. */
-export function toApiError(status: number, body: unknown): ApiError {
+export function toApiError(status: number, body: unknown, retryAfter?: string | null): ApiError {
+  if (status === 429) {
+    const seconds = Number(retryAfter);
+    const wait = seconds > 0 ? `${Math.ceil(seconds)}초 뒤에` : "잠시 뒤에";
+    return new ApiError(status, "RATE_LIMITED", `요청이 너무 많습니다. ${wait} 다시 시도해 주세요.`);
+  }
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (Array.isArray(detail)) {
     const messages = detail.map((d: { loc?: unknown[]; msg?: string }) =>
@@ -31,7 +37,7 @@ export function toApiError(status: number, body: unknown): ApiError {
 
 export async function request<T>(
   path: string,
-  options: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal } = {},
+  options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   let response: Response;
   try {
@@ -54,7 +60,7 @@ export async function request<T>(
     if (response.status === 401 && path !== "/auth/login") {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
-    throw toApiError(response.status, body);
+    throw toApiError(response.status, body, response.headers.get("Retry-After"));
   }
   return body as T;
 }

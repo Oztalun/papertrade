@@ -6,7 +6,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    # 해시 계산 부담을 키우는 긴 입력을 막는다
+    password: str = Field(max_length=1024)
 
     @field_validator("email")
     @classmethod
@@ -15,7 +16,7 @@ class LoginRequest(BaseModel):
 
 
 class SignupRequest(LoginRequest):
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=1024)
     nickname: str = Field(min_length=1, max_length=50)
 
 
@@ -25,6 +26,7 @@ class User(BaseModel):
     id: int
     email: str
     nickname: str
+    is_admin: bool
     created_at: datetime
 
 

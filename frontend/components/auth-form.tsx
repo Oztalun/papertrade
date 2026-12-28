@@ -29,7 +29,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <main className="mx-auto max-w-sm px-4 py-16">
       <h1 className="text-2xl font-bold">PaperTrade</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">가상 캐시로 하는 모의 투자. 실제 돈은 쓰지 않습니다.</p>
+      <p className="mt-1 mb-6 text-sm text-slate-500">가상 캐시로 하는 모의 투자. 실제 투자 서비스가 아닌 Mock 시세 데모이며 실제 돈은 쓰지 않습니다.</p>
       <form onSubmit={submit} className="card space-y-4">
         <h2 className="font-semibold">{signup ? "회원가입" : "로그인"}</h2>
         <label className="block text-sm">
@@ -61,6 +61,11 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <p className="mt-4 text-center text-sm">
         <Link className="underline" href={signup ? "/login" : "/signup"}>
           {signup ? "이미 계정이 있으면 로그인" : "계정이 없으면 회원가입"}
+        </Link>
+      </p>
+      <p className="mt-2 text-center text-xs text-slate-500">
+        <Link className="underline" href="/policy">
+          이용 정책 및 면책 안내
         </Link>
       </p>
     </main>

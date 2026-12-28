@@ -14,6 +14,15 @@ class Asset(BaseModel):
     is_active: bool
 
 
+class WatchItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    symbol: str
+    name: str
+    market: str
+    created_at: datetime
+
+
 class MarketStatus(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

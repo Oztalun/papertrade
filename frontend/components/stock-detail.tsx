@@ -1,6 +1,7 @@
 "use client";
 
 import { OrderForm } from "@/components/order-form";
+import { WatchButton } from "@/components/watch-button";
 import { ErrorNote, Loading, Signed } from "@/components/ui";
 import { useApi } from "@/hooks/use-api";
 import { formatDateTime, formatKRW, formatNumber, signColor } from "@/lib/format";
@@ -23,12 +24,15 @@ export function StockDetail({ symbol, initialSide }: { symbol: string; initialSi
 
   return (
     <>
-      <div>
-        <h1 className="text-xl font-bold">{asset.data.name}</h1>
-        <p className="text-sm text-slate-500">
-          {asset.data.symbol} · {asset.data.market}
-          {market.data && ` · ${market.data.is_open ? "장중" : "장외"}`}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold">{asset.data.name}</h1>
+          <p className="text-sm text-slate-500">
+            {asset.data.symbol} · {asset.data.market}
+            {market.data && ` · ${market.data.is_open ? "장중" : "장외"}`}
+          </p>
+        </div>
+        <WatchButton symbol={symbol} />
       </div>
       <ErrorNote error={quote.error} />
       <div className="grid gap-4 md:grid-cols-[1fr_20rem] md:items-start">
@@ -79,6 +83,7 @@ export function StockDetail({ symbol, initialSide }: { symbol: string; initialSi
           symbol={symbol}
           initialSide={initialSide}
           price={q?.price}
+          change={q?.change}
           market={market.data}
           available={portfolio.data?.available}
           sellable={portfolio.data ? (holding ? holding.quantity - holding.reserved_quantity : 0) : undefined}
