@@ -142,6 +142,7 @@ def test_authentication_required(method, path):
 def test_database_url_uses_asyncpg():
     assert async_url("postgres://u:p@h/db") == "postgresql+asyncpg://u:p@h/db"
     assert async_url("postgresql+asyncpg://h/db") == "postgresql+asyncpg://h/db"
+    assert async_url("postgresql+psycopg://h/db") == "postgresql+asyncpg://h/db"
 
 
 def test_migrations_render_postgresql_sql():

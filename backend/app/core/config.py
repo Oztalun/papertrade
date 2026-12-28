@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     quote_cache_ttl_seconds: float = 3.0
 
     database_url: str = ""
+    # 테스트 전용. 앱은 쓰지 않는다
+    test_database_url: str = ""
     jwt_secret: str = ""
     jwt_expire_minutes: int = 60 * 24
     # HTTPS로 배포할 때 true

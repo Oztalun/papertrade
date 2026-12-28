@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -14,6 +14,7 @@ from sqlalchemy import delete, select, update
 from app.main import app
 from app.models import Asset, Base, Order, utcnow
 from app.schemas.quote import Quote
+from app.services import trading
 from app.services.accounts import find_balance_mismatches
 from app.services.market_calendar import KST, MarketStatus
 from app.services.market_data.base import MarketDataError
@@ -130,6 +131,30 @@ def run(database_url, monkeypatch):
     return runner
 
 
+def force_overlap(monkeypatch):
+    """두 트랜잭션이 잔액을 읽은 뒤 서로를 기다리게 해 실제로 겹치게 한다.
+
+    행 잠금이 있으면 둘째는 여기까지 오지 못하므로 첫째는 잠시 기다린 뒤 진행한다.
+    잠금이 없으면 둘 다 같은 잔액과 주문 상태를 읽은 채로 진행해 검증이 실패한다.
+    """
+    original = trading._get_holding
+    both = asyncio.Event()
+    arrived = 0
+
+    async def gated(*args):
+        nonlocal arrived
+        result = await original(*args)
+        arrived += 1
+        if arrived >= 2:
+            both.set()
+        with suppress(TimeoutError):
+            await asyncio.wait_for(both.wait(), 0.5)
+        return result
+
+    monkeypatch.setattr(trading, "_get_holding", gated)
+    return lambda: monkeypatch.setattr(trading, "_get_holding", original)
+
+
 def test_models_match_migrations(database_url):
     result = alembic(database_url, "check")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -196,8 +221,9 @@ def test_buy_sell_and_portfolio(run):
     run(scenario)
 
 
-def test_concurrent_buys_do_not_overspend(run):
+def test_concurrent_buys_do_not_overspend(run, monkeypatch):
     async def scenario(env):
+        force_overlap(monkeypatch)
         # 각각은 살 수 있지만 둘 다 사면 잔액 초과
         results = await asyncio.gather(env.order(quantity=60), env.order(quantity=60))
         assert sorted(r.status_code for r in results) == [201, 422]
@@ -206,8 +232,9 @@ def test_concurrent_buys_do_not_overspend(run):
     run(scenario)
 
 
-def test_same_client_order_id_is_processed_once(run):
+def test_same_client_order_id_is_processed_once(run, monkeypatch):
     async def scenario(env):
+        force_overlap(monkeypatch)
         order_id = uuid.uuid4()
         results = await asyncio.gather(
             *(env.order(client_order_id=order_id) for _ in range(5))
@@ -309,15 +336,17 @@ def test_pending_rejected_when_nothing_affordable(run):
     run(scenario)
 
 
-def test_cancel_and_batch_race_only_one_wins(run):
+def test_cancel_and_batch_race_only_one_wins(run, monkeypatch):
     async def scenario(env):
         for _ in range(10):
             env.calendar.is_open = False
             order = (await env.order()).json()
+            restore = force_overlap(monkeypatch)
             _, cancel = await asyncio.gather(
                 env.open_market_and_fill(),
                 env.client.post(f"/api/orders/{order['id']}/cancel"),
             )
+            restore()
             async with env.sessionmaker() as session:
                 saved = await session.scalar(select(Order).where(Order.id == order["id"]))
             assert saved.status == ("CANCELED" if cancel.status_code == 200 else "FILLED")

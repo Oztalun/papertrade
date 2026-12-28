@@ -2,9 +2,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 
 
 def async_url(url: str) -> str:
-    """postgres:// 형식의 주소도 asyncpg 드라이버로 연결한다."""
+    """postgres://, postgresql+psycopg:// 형식의 주소도 asyncpg 드라이버로 연결한다."""
     scheme, sep, rest = url.partition("://")
-    if scheme in ("postgres", "postgresql"):
+    if scheme.partition("+")[0] in ("postgres", "postgresql"):
         scheme = "postgresql+asyncpg"
     return scheme + sep + rest
 
