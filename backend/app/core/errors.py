@@ -10,6 +10,8 @@ MESSAGES = {
     "INSUFFICIENT_CASH": (422, "잔액이 부족합니다."),
     "INSUFFICIENT_QUANTITY": (422, "매도 가능 수량이 부족합니다."),
     "TRADING_HALTED": (422, "거래가 정지된 종목입니다."),
+    "INVALID_TICK_SIZE": (422, "호가 단위에 맞지 않는 가격입니다."),
+    "PRICE_OUT_OF_RANGE": (422, "가격 제한폭을 벗어났습니다."),
     "MARKET_DATA_ERROR": (502, "시세를 조회할 수 없습니다."),
 }
 
