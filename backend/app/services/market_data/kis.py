@@ -93,6 +93,8 @@ class KisProvider:
             source="kis",
             is_realtime=True,
             captured_at=datetime.now(timezone.utc),
+            # 임시 정지 여부와 종목 상태 코드(58: 거래정지). 실제 응답으로 확인 필요
+            halted=out.get("temp_stop_yn") == "Y" or out.get("iscd_stat_cls_code") == "58",
         )
 
     async def aclose(self) -> None:

@@ -2,9 +2,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import account, auth, quotes
+from app.api import account, assets, auth, market, quotes
 from app.core.config import Settings
 from app.core.db import create_engine, create_sessionmaker
+from app.services.market_calendar import MarketCalendar
 from app.services.market_data.kis import KisProvider
 from app.services.market_data.mock import MockProvider
 from app.services.market_data.service import QuoteService
@@ -27,6 +28,9 @@ async def lifespan(app: FastAPI):
     app.state.quote_service = QuoteService(
         build_provider(settings), settings.quote_cache_ttl_seconds
     )
+    app.state.calendar = MarketCalendar(
+        settings.market_always_open and settings.market_data_provider == "mock"
+    )
     yield
     await app.state.quote_service.aclose()
     if engine:
@@ -36,4 +40,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="PaperTrade API", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(account.router)
+app.include_router(assets.router)
+app.include_router(market.router)
 app.include_router(quotes.router)
