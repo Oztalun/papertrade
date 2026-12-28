@@ -6,6 +6,8 @@ const PORT = Number(process.env.PORT ?? 8000);
 const OPEN = process.env.MARKET_OPEN !== "false";
 const SEED_HISTORY = process.env.SEED_HISTORY === "1";
 const INITIAL_CASH = 100_000_000;
+// 설정하면 대기 중인 지정가 주문이 이 시간(ms) 뒤에 만료된다. mock에는 장 캘린더가 없다.
+const EXPIRE_AFTER_MS = Number(process.env.EXPIRE_AFTER_MS ?? 0);
 
 const assets = [
   ["005930", "삼성전자", "KOSPI", 71300],
@@ -28,7 +30,12 @@ const rate = (n, base) => (base ? ((n / base) * 100).toFixed(2) : "0.00");
 const now = () => new Date().toISOString();
 const feeOf = (amount) => Math.floor((amount * 5) / 10_000);
 const find = (symbol) => assets.find((a) => a.asset.symbol === symbol);
-const priceOf = (a) => a.base + Math.round(a.base * 0.01 * Math.sin(Date.now() / 30_000 + a.asset.id));
+const tickOf = (p) =>
+  p < 2_000 ? 1 : p < 5_000 ? 5 : p < 20_000 ? 10 : p < 50_000 ? 50 : p < 200_000 ? 100 : p < 500_000 ? 500 : 1_000;
+const priceOf = (a) => {
+  const raw = a.base + a.base * 0.01 * Math.sin(Date.now() / 30_000 + a.asset.id);
+  return Math.round(raw / tickOf(raw)) * tickOf(raw);
+};
 
 class Fail extends Error {
   constructor(status, code, message) {
@@ -78,10 +85,15 @@ function newUser({ email, password, nickname }) {
 }
 
 function placeOrder(user, body) {
-  const { symbol, side, quantity, client_order_id } = body;
+  const { symbol, side, quantity, client_order_id, order_type = "MARKET", limit_price } = body;
   if (!["BUY", "SELL"].includes(side)) throw invalid("side", "BUY 또는 SELL");
   if (!Number.isInteger(quantity) || quantity < 1) throw invalid("quantity", "1 이상의 정수");
   if (!/^[0-9a-f-]{36}$/i.test(client_order_id ?? "")) throw invalid("client_order_id", "UUID");
+  if (!["MARKET", "LIMIT"].includes(order_type)) throw invalid("order_type", "MARKET 또는 LIMIT");
+  const isLimit = order_type === "LIMIT";
+  if (isLimit && !(typeof limit_price === "string" && /^[1-9]\d*(\.0+)?$/.test(limit_price)))
+    throw invalid("limit_price", "원 단위 정수 문자열");
+  if (!isLimit && limit_price != null) throw invalid("limit_price", "시장가 주문에는 보내지 않습니다.");
 
   const existing = user.orders.find((o) => o.client_order_id === client_order_id);
   if (existing) return [200, existing];
@@ -91,7 +103,8 @@ function placeOrder(user, body) {
   if (symbol === "900002") throw new Fail(502, "MARKET_DATA_ERROR", "시세를 조회하지 못했습니다.");
 
   const price = priceOf(a);
-  const amount = price * quantity;
+  const limit = isLimit ? Number(limit_price) : null;
+  const amount = (limit ?? price) * quantity; // 지정가는 지정가 기준으로 검증하고 예약한다.
   const fee = feeOf(amount);
   const holding = user.holdings.get(symbol) ?? { quantity: 0, reserved: 0, cost: 0 };
 
@@ -101,11 +114,13 @@ function placeOrder(user, body) {
     symbol,
     name: a.asset.name,
     side,
+    order_type,
+    limit_price: isLimit ? dec(limit) : null,
     quantity,
     filled_quantity: 0,
     status: "PENDING",
     reference_price: dec(price),
-    reserved_amount: !OPEN && side === "BUY" ? dec(amount + fee) : "0",
+    reserved_amount: "0",
     reject_reason: null,
     created_at: now(),
     updated_at: now(),
@@ -118,18 +133,33 @@ function placeOrder(user, body) {
     throw new Fail(422, code, message);
   };
   if (OPEN && symbol === "900001") reject("TRADING_HALTED", "거래정지 종목입니다.");
+  if (isLimit && limit % tickOf(limit) !== 0) reject("INVALID_TICK_SIZE", "호가 단위에 맞지 않습니다.");
+  // 전일 종가(a.base)의 ±30%
+  if (isLimit && (limit < Math.ceil((a.base * 7) / 10) || limit > Math.floor((a.base * 13) / 10)))
+    reject("PRICE_OUT_OF_RANGE", "가격 제한폭을 벗어났습니다.");
   if (side === "BUY" && amount + fee > user.balance - user.reserved)
     reject("INSUFFICIENT_CASH", "잔액이 부족합니다.");
   if (side === "SELL" && quantity > holding.quantity - holding.reserved)
     reject("INSUFFICIENT_QUANTITY", "보유 수량이 부족합니다.");
   user.holdings.set(symbol, holding);
 
-  if (!OPEN) {
-    if (side === "BUY") user.reserved += amount + fee;
-    else holding.reserved += quantity;
-    return [201, order];
+  const marketable = !isLimit || (side === "BUY" ? price <= limit : price >= limit);
+  if (OPEN && marketable) {
+    fill(user, order, price);
+  } else if (side === "BUY") {
+    order.reserved_amount = dec(amount + fee);
+    user.reserved += amount + fee;
+  } else {
+    holding.reserved += quantity;
   }
+  return [201, order];
+}
 
+function fill(user, order, price) {
+  const { symbol, side, quantity } = order;
+  const amount = price * quantity;
+  const fee = feeOf(amount);
+  const holding = user.holdings.get(symbol);
   let realized = null;
   if (side === "BUY") {
     user.balance -= amount + fee;
@@ -143,13 +173,12 @@ function placeOrder(user, body) {
     holding.quantity -= quantity;
     holding.cost -= cost;
   }
-  order.status = "FILLED";
-  order.filled_quantity = quantity;
+  Object.assign(order, { status: "FILLED", filled_quantity: quantity, reserved_amount: "0", updated_at: now() });
   user.trades.unshift({
     id: user.trades.length + 1,
     order_id: order.id,
     symbol,
-    name: a.asset.name,
+    name: order.name,
     side,
     quantity,
     price: dec(price),
@@ -159,15 +188,38 @@ function placeOrder(user, body) {
     realized_pnl: realized === null ? null : realized.toFixed(4),
     created_at: now(),
   });
-  return [201, order];
+}
+
+function release(user, order) {
+  if (order.side === "BUY") user.reserved -= Number(order.reserved_amount);
+  else user.holdings.get(order.symbol).reserved -= order.quantity;
+  order.reserved_amount = "0";
+}
+
+// 요청마다 대기 중인 지정가 주문을 접수 순서대로 만료시키거나 지정가에 체결한다.
+function sweepLimitOrders(user) {
+  for (const order of user.orders.toReversed()) {
+    if (order.order_type !== "LIMIT" || order.status !== "PENDING") continue;
+    if (EXPIRE_AFTER_MS && Date.now() - Date.parse(order.created_at) >= EXPIRE_AFTER_MS) {
+      release(user, order);
+      Object.assign(order, { status: "EXPIRED", updated_at: now() });
+      continue;
+    }
+    if (!OPEN) continue;
+    const price = priceOf(find(order.symbol));
+    const limit = Number(order.limit_price);
+    if (order.side === "BUY" ? price <= limit : price >= limit) {
+      release(user, order);
+      fill(user, order, limit);
+    }
+  }
 }
 
 function cancelOrder(user, id) {
   const order = user.orders.find((o) => String(o.id) === id);
   if (!order) throw new Fail(404, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다.");
   if (order.status !== "PENDING") throw new Fail(409, "ORDER_NOT_PENDING", "대기 중인 주문이 아닙니다.");
-  if (order.side === "BUY") user.reserved -= Number(order.reserved_amount);
-  else user.holdings.get(order.symbol).reserved -= order.quantity;
+  release(user, order);
   order.status = "CANCELED";
   order.updated_at = now();
   return order;
@@ -247,6 +299,7 @@ function route(req, url, body, res) {
   const token = req.headers.cookie?.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
   const user = users.get(sessions.get(token));
   if (!user) throw new Fail(401, "NOT_AUTHENTICATED", "로그인이 필요합니다.");
+  sweepLimitOrders(user);
 
   if (is("POST", "/auth/logout")) {
     sessions.delete(token);

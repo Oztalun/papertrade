@@ -1,6 +1,6 @@
 # PaperTrade 프론트엔드
 
-Next.js, TypeScript, Tailwind CSS. 범위는 v0.1~v0.3이고 API 계약은 `../docs/api-specification.md`를 따른다.
+Next.js, TypeScript, Tailwind CSS. 범위는 v0.1~v0.3.1이고 API 계약은 `../docs/api-specification.md`를 따른다.
 
 ## 실행
 
@@ -20,6 +20,7 @@ npm run mock     # http://localhost:8000, 메모리에만 저장
 | 환경 변수 | 효과 |
 |---|---|
 | `MARKET_OPEN=false` | 장외로 처리해 주문이 대기 상태가 된다 |
+| `EXPIRE_AFTER_MS=30000` | 대기 중인 지정가 주문이 30초 뒤 `EXPIRED`가 된다 |
 | `SEED_HISTORY=1` | 새 계정에 90일치 자산 기록을 만든다 |
 
 거래정지(`TRADING_HALTED`)는 `900001`, 시세 실패(`MARKET_DATA_ERROR`)는 `900002` 종목으로 확인한다.

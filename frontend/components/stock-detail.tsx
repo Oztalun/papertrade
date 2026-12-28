@@ -79,6 +79,7 @@ export function StockDetail({ symbol, initialSide }: { symbol: string; initialSi
           symbol={symbol}
           initialSide={initialSide}
           price={q?.price}
+          change={q?.change}
           market={market.data}
           available={portfolio.data?.available}
           sellable={portfolio.data ? (holding ? holding.quantity - holding.reserved_quantity : 0) : undefined}

@@ -49,7 +49,8 @@ export interface MarketStatus {
 }
 
 export type Side = "BUY" | "SELL";
-export type OrderStatus = "PENDING" | "FILLED" | "REJECTED" | "CANCELED";
+export type OrderStatus = "PENDING" | "FILLED" | "REJECTED" | "CANCELED" | "EXPIRED";
+export type OrderType = "MARKET" | "LIMIT";
 
 export interface Order {
   id: number | string;
@@ -57,6 +58,8 @@ export interface Order {
   symbol: string;
   name: string;
   side: Side;
+  order_type: OrderType;
+  limit_price: Decimal | null;
   quantity: number;
   filled_quantity: number;
   status: OrderStatus;
