@@ -296,6 +296,26 @@ def test_unfilled_orders_expire_at_close(run, clock):
     run(scenario)
 
 
+def test_cancel_after_close_expires_before_scheduler_runs(run, clock):
+    async def scenario(env):
+        prepare(env)
+        await env.order(quantity=2)
+        buy = (await limit(env, 9_000)).json()
+        sell = (await limit(env, 11_000, "SELL", 2)).json()
+
+        clock.now = at(5, 15, 30)
+        for order in (buy, sell):
+            res = await env.client.post(f"/api/orders/{order['id']}/cancel")
+            assert res.status_code == 409
+            assert res.json()["detail"]["code"] == "ORDER_NOT_PENDING"
+        orders = await orders_by_id(env)
+        assert orders[buy["id"]]["status"] == orders[sell["id"]]["status"] == "EXPIRED"
+        assert await reserved(env) == 0
+        assert await reserved_quantity(env) == 0
+
+    run(scenario)
+
+
 def test_off_hours_order_expires_at_next_trading_day_close(run, clock):
     async def scenario(env):
         prepare(env)
