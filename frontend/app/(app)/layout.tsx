@@ -64,7 +64,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <header className="border-b border-slate-200 bg-white">
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-1 px-4 py-3">
           <span className="mr-4 font-bold">PaperTrade</span>
-          {links.map(({ href, label }) => (
+          {[...links, ...(user.is_admin ? [{ href: "/admin", label: "관리자" }] : [])].map(({ href, label }) => (
             <Link
               key={href}
               href={href}
