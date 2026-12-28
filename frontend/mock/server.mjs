@@ -6,6 +6,8 @@ const PORT = Number(process.env.PORT ?? 8000);
 const OPEN = process.env.MARKET_OPEN !== "false";
 const SEED_HISTORY = process.env.SEED_HISTORY === "1";
 const INITIAL_CASH = 100_000_000;
+// 상한 확인용. mock은 종목이 50개가 안 된다.
+const WATCHLIST_MAX = Number(process.env.WATCHLIST_MAX ?? 50);
 // 설정하면 대기 중인 지정가 주문이 이 시간(ms) 뒤에 만료된다. mock에는 장 캘린더가 없다.
 const EXPIRE_AFTER_MS = Number(process.env.EXPIRE_AFTER_MS ?? 0);
 
@@ -68,6 +70,7 @@ function newUser({ email, password, nickname }) {
     orders: [],
     trades: [],
     history: [],
+    watchlist: [], // 최신순 WatchItem
   };
   const days = SEED_HISTORY ? 90 : 0;
   for (let i = days; i >= 0; i--) {
@@ -387,6 +390,22 @@ function route(req, url, body, res) {
   }
   if ((m = match("POST", /^\/orders\/([^/]+)\/cancel$/))) return [200, cancelOrder(user, m[1])];
   if (is("GET", "/trades")) return [200, page(user.trades, q)];
+  if (is("GET", "/watchlist")) return [200, page(user.watchlist, q)];
+  if ((m = match("PUT", /^\/watchlist\/([^/]+)$/))) {
+    const a = find(m[1]);
+    if (!a) throw new Fail(404, "ASSET_NOT_FOUND", "종목을 찾을 수 없습니다.");
+    if (!user.watchlist.some((w) => w.symbol === m[1])) {
+      if (user.watchlist.length >= WATCHLIST_MAX)
+        throw new Fail(422, "WATCHLIST_FULL", `관심 종목은 ${WATCHLIST_MAX}개까지 등록할 수 있습니다.`);
+      const { symbol, name, market } = a.asset;
+      user.watchlist.unshift({ symbol, name, market, created_at: now() });
+    }
+    return [204];
+  }
+  if ((m = match("DELETE", /^\/watchlist\/([^/]+)$/))) {
+    user.watchlist = user.watchlist.filter((w) => w.symbol !== m[1]);
+    return [204];
+  }
   if (is("GET", "/portfolio")) return [200, portfolio(user)];
   if (is("GET", "/rankings")) return [200, rankings(user, q)];
   if (is("GET", "/portfolio/history")) {

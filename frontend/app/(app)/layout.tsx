@@ -11,6 +11,7 @@ import type { User } from "@/lib/types";
 const links = [
   { href: "/", label: "대시보드" },
   { href: "/stocks", label: "종목" },
+  { href: "/watchlist", label: "관심 종목" },
   { href: "/orders", label: "주문" },
   { href: "/trades", label: "거래 내역" },
   { href: "/rankings", label: "랭킹" },
