@@ -2,6 +2,9 @@ from fastapi import HTTPException
 
 MESSAGES = {
     "UNAUTHORIZED": (401, "로그인이 필요합니다."),
+    "FORBIDDEN": (403, "관리자만 사용할 수 있습니다."),
+    "USER_NOT_FOUND": (404, "사용자를 찾을 수 없습니다."),
+    "CANNOT_DEACTIVATE_SELF": (409, "자신의 계정은 비활성화할 수 없습니다."),
     "EMAIL_TAKEN": (409, "이미 가입된 이메일입니다."),
     "INVALID_CREDENTIALS": (401, "이메일 또는 비밀번호가 올바르지 않습니다."),
     "ASSET_NOT_FOUND": (404, "종목을 찾을 수 없습니다."),

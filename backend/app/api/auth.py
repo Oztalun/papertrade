@@ -63,7 +63,7 @@ async def login(
 ):
     user = (await session.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
     password_hash = user.password_hash if user else DUMMY_HASH
-    if not verify_password(password_hash, body.password) or user is None:
+    if not verify_password(password_hash, body.password) or user is None or not user.is_active:
         raise api_error("INVALID_CREDENTIALS")
     set_auth_cookie(request, response, user.id)
     return user

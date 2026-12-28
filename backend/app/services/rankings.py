@@ -36,7 +36,9 @@ async def build_rankings(session: AsyncSession, by: str, period: str) -> list[di
     """순위 순서의 전체 목록. 각 항목에는 RankingEntry 필드와 user_id가 있다."""
     users = (
         await session.execute(
-            select(Account.id, User.id, User.nickname).join(User, User.id == Account.user_id)
+            select(Account.id, User.id, User.nickname)
+            .join(User, User.id == Account.user_id)
+            .where(User.is_active)
         )
     ).all()
     current = await _latest_snapshots(session)
