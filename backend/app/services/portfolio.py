@@ -207,5 +207,6 @@ async def _record_snapshot(session, account_id, today, prices, now) -> None:
     snapshot.cash_value = balance.balance
     snapshot.holdings_value = holdings_value
     snapshot.total_value = balance.balance + holdings_value
-    snapshot.created_at = now
+    # 잠금 전에 반영된 지급액이 랭킹 원금에서 빠지지 않게 실제 기록 시각 이후로 남긴다
+    snapshot.created_at = max(now, utcnow())
     await session.commit()

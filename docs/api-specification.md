@@ -120,6 +120,13 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 | POST | /fx/exchange | `{from_currency, to_currency, amount, client_exchange_id(UUID)}` (KRW↔USD만. amount는 from 통화 금액, KRW는 정수, USD는 소수 둘째 자리까지) | 201 FxExchange. 같은 client_exchange_id 재요청은 200과 기존 결과 | 422 INSUFFICIENT_CASH, 422 AMOUNT_TOO_SMALL, 502 FX_RATE_ERROR |
 | GET | /fx/exchanges | | 목록 FxExchange | |
 
+### 랭킹
+
+- 계좌별 최신 일별 스냅샷 기준이다. `limit`, `offset`을 받으며 `total`은 전체 인원, `me`는 페이지와 무관한 내 순위다.
+- `return_rate`의 원금은 그 스냅샷 시각까지의 지급액이다.
+- `7d`, `30d`의 시작 스냅샷은 오늘(KST)에서 7일, 30일 전 날짜 이하의 가장 최근 것이다.
+- 동점은 먼저 가입한 사용자가 앞 순위다.
+
 ### 요청 제한
 
 - 초과 시 429 `{"detail": {"code": "RATE_LIMITED", ...}}`와 `Retry-After` 헤더(초).
