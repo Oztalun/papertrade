@@ -2,7 +2,12 @@ from fastapi import APIRouter, Depends, Path, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_account, get_quote_service, get_session
+from app.api.deps import (
+    get_current_account,
+    get_quote_service,
+    get_session,
+    limit_trade,
+)
 from app.api.pagination import PageParams, paginate
 from app.models import Account, Order, Trade
 from app.schemas import trading as schemas
@@ -13,7 +18,12 @@ from app.services.market_data.service import QuoteService
 router = APIRouter(prefix="/api", tags=["orders"])
 
 
-@router.post("/orders", response_model=schemas.Order, status_code=201)
+@router.post(
+    "/orders",
+    response_model=schemas.Order,
+    status_code=201,
+    dependencies=[Depends(limit_trade)],
+)
 async def create_order(
     body: schemas.OrderRequest,
     request: Request,
