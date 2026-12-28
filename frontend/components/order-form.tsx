@@ -171,7 +171,10 @@ export function OrderForm({
         </p>
       )}
       {order && (
-        <p role="status" className="rounded-lg bg-slate-100 px-3 py-2 text-sm">
+        <p
+          role={order.status === "REJECTED" ? "alert" : "status"}
+          className={`rounded-lg px-3 py-2 text-sm ${order.status === "REJECTED" ? "bg-red-50 text-red-700" : "bg-slate-100"}`}
+        >
           {resultMessage(order)}{" "}
           <Link className="underline" href="/orders">
             주문 내역

@@ -89,16 +89,11 @@ function placeOrder(user, body) {
   const a = find(symbol);
   if (!a) throw new Fail(404, "ASSET_NOT_FOUND", "종목을 찾을 수 없습니다.");
   if (symbol === "900002") throw new Fail(502, "MARKET_DATA_ERROR", "시세를 조회하지 못했습니다.");
-  if (OPEN && symbol === "900001") throw new Fail(422, "TRADING_HALTED", "거래정지 종목입니다.");
 
   const price = priceOf(a);
   const amount = price * quantity;
   const fee = feeOf(amount);
   const holding = user.holdings.get(symbol) ?? { quantity: 0, reserved: 0, cost: 0 };
-  if (side === "BUY" && amount + fee > user.balance - user.reserved)
-    throw new Fail(422, "INSUFFICIENT_CASH", "잔액이 부족합니다.");
-  if (side === "SELL" && quantity > holding.quantity - holding.reserved)
-    throw new Fail(422, "INSUFFICIENT_QUANTITY", "보유 수량이 부족합니다.");
 
   const order = {
     id: user.orders.length + 1,
@@ -116,6 +111,17 @@ function placeOrder(user, body) {
     updated_at: now(),
   };
   user.orders.unshift(order);
+
+  // 거래 조건 거부는 REJECTED로 저장한다. 같은 client_order_id 재요청은 위에서 200으로 돌려준다.
+  const reject = (code, message) => {
+    Object.assign(order, { status: "REJECTED", reserved_amount: "0", reject_reason: message });
+    throw new Fail(422, code, message);
+  };
+  if (OPEN && symbol === "900001") reject("TRADING_HALTED", "거래정지 종목입니다.");
+  if (side === "BUY" && amount + fee > user.balance - user.reserved)
+    reject("INSUFFICIENT_CASH", "잔액이 부족합니다.");
+  if (side === "SELL" && quantity > holding.quantity - holding.reserved)
+    reject("INSUFFICIENT_QUANTITY", "보유 수량이 부족합니다.");
   user.holdings.set(symbol, holding);
 
   if (!OPEN) {
