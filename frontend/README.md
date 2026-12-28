@@ -9,7 +9,7 @@ npm install
 npm run dev      # http://localhost:3000
 ```
 
-`/api/*` 요청은 `http://localhost:8000`으로 프록시한다.
+`/api/*` 요청은 `BACKEND_URL`(기본 `http://localhost:8000`)로 프록시한다.
 
 ## 백엔드 없이 확인 (mock 서버)
 
