@@ -13,7 +13,7 @@ export function StockDetail({ symbol, initialSide }: { symbol: string; initialSi
   const asset = useApi<Asset>(`/assets/${path}`);
   const quote = useApi<Quote>(`/quotes/${path}`, POLL_MS);
   const market = useApi<MarketStatus>("/market/status", POLL_MS);
-  const portfolio = useApi<Portfolio>("/portfolio");
+  const portfolio = useApi<Portfolio>("/portfolio", POLL_MS);
 
   if (asset.error && !asset.data) return <ErrorNote error={asset.error} />;
   if (!asset.data) return <Loading />;
