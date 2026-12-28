@@ -197,6 +197,7 @@ async def place_order(
     execute = was_open and (await calendar.status(session, utcnow())).is_open
     order = Order(
         account_id=account_id,
+        asset_id=asset.id,
         asset=asset,
         client_order_id=client_order_id,
         side=side,
