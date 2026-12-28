@@ -87,15 +87,9 @@ npm run dev     # http://localhost:3000
 
 `/api/*` 요청은 `BACKEND_URL`(기본 `http://localhost:8000`)로 프록시합니다. 백엔드 없이 화면만 확인하는 방법은 [frontend/README.md](frontend/README.md)를 참고하세요.
 
-## 배포 (Vercel)
+## 배포
 
-Vercel에는 프론트엔드만 올립니다. 백엔드와 PostgreSQL은 서버가 계속 실행되는 곳에 따로 호스팅해야 합니다. 대기 주문 체결과 일별 스냅샷 배치가 앱 안에서 돌기 때문입니다.
-
-1. 백엔드를 HTTPS 주소로 배포하고 `DATABASE_URL`, `JWT_SECRET`, `COOKIE_SECURE=true`를 설정합니다. 배포 전에 `alembic upgrade head`를 실행합니다.
-2. Vercel 프로젝트의 Root Directory를 `frontend`로 지정합니다.
-3. Vercel 환경 변수에 `BACKEND_URL`(예: `https://api.example.com`)을 등록하고 배포합니다. 값을 바꾸면 다시 배포해야 합니다.
-
-공개 배포에서는 `MARKET_DATA_PROVIDER=mock`을 씁니다. 이 배포 절차는 아직 실행해 검증하지 않았습니다.
+`Vercel(프론트) → Render(백엔드) → Neon(PostgreSQL)` 구성입니다. 설정 순서와 문제 해결은 [배포.md](배포.md)를 참고하세요.
 
 ## 테스트
 
