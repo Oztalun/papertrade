@@ -16,6 +16,42 @@ export function estimateOrder(price: string, quantity: number) {
   return { amount, fee };
 }
 
+/** 매수 총액(거래 금액 + 수수료)이 가용 캐시를 넘는지 확인한다. */
+export function exceedsCash(available: string, price: string, quantity: number): boolean {
+  const { fee } = estimateOrder(price, quantity);
+  return toUnits(price) * BigInt(quantity) + BigInt(fee) * BigInt(10 ** SCALE) > toUnits(available);
+}
+
+/** 호가 단위 (기획서 7.5). */
+export function tickSize(price: number): number {
+  if (price < 2_000) return 1;
+  if (price < 5_000) return 5;
+  if (price < 20_000) return 10;
+  if (price < 50_000) return 50;
+  if (price < 200_000) return 100;
+  if (price < 500_000) return 500;
+  return 1_000;
+}
+
+/** price보다 한 호가 위(1) 또는 아래(-1)의 유효한 가격. */
+export function stepPrice(price: number, direction: 1 | -1): number {
+  if (direction === 1) {
+    const tick = tickSize(price);
+    return (Math.floor(price / tick) + 1) * tick;
+  }
+  const tick = tickSize(price - 1);
+  return Math.max(0, (Math.ceil(price / tick) - 1) * tick);
+}
+
+/** 전일 종가(price - change)의 ±30% 안에서 주문할 수 있는 최저·최고 호가. */
+export function priceLimits(price: string, change: string) {
+  const previous = toUnits(price) - toUnits(change);
+  const divisor = BigInt(10 ** SCALE) * BigInt(10);
+  const low = Number((previous * BigInt(7) + divisor - BigInt(1)) / divisor);
+  const high = Number((previous * BigInt(13)) / divisor);
+  return { min: stepPrice(low - 1, 1), max: stepPrice(high + 1, -1) };
+}
+
 /** floor(가용 잔액 / (현재가 × 1.0005)) */
 export function maxBuyQuantity(available: string, price: string): number {
   const cost = toUnits(price) * BigInt(10_005);
