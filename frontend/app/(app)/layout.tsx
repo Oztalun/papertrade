@@ -1,0 +1,78 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ErrorNote, Loading } from "@/components/ui";
+import { useApi } from "@/hooks/use-api";
+import { request, UNAUTHORIZED_EVENT } from "@/lib/api";
+import type { User } from "@/lib/types";
+
+const links = [
+  { href: "/", label: "대시보드" },
+  { href: "/stocks", label: "종목" },
+  { href: "/orders", label: "주문" },
+  { href: "/trades", label: "거래 내역" },
+];
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [logoutError, setLogoutError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    const toLogin = () => router.replace("/login");
+    window.addEventListener(UNAUTHORIZED_EVENT, toLogin);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, toLogin);
+  }, [router]);
+
+  const { data: user, error } = useApi<User>("/auth/me");
+
+  async function logout() {
+    try {
+      await request("/auth/logout", { method: "POST" });
+      router.replace("/login");
+    } catch (e) {
+      setLogoutError(e as Error);
+    }
+  }
+
+  if (!user) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-8">
+        {error && error.status !== 401 ? <ErrorNote error={error} /> : <Loading />}
+      </main>
+    );
+  }
+
+  return (
+    <>
+      <header className="border-b border-slate-200 bg-white">
+        <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-1 px-4 py-3">
+          <span className="mr-4 font-bold">PaperTrade</span>
+          {links.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              className="tab aria-[current=page]:bg-slate-900 aria-[current=page]:text-white"
+              aria-current={(href === "/" ? pathname === "/" : pathname.startsWith(href)) ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+          <span className="ml-auto mr-3 text-sm text-slate-500">{user.nickname}</span>
+          <button className="btn-ghost" onClick={logout}>
+            로그아웃
+          </button>
+        </nav>
+      </header>
+      <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
+        <ErrorNote error={logoutError} />
+        {children}
+      </main>
+      <footer className="mx-auto max-w-5xl px-4 pb-8 text-xs text-slate-400">
+        모의 투자 서비스입니다. 시세는 지연될 수 있으며 투자 정보를 제공하지 않습니다.
+      </footer>
+    </>
+  );
+}
