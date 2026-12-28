@@ -17,6 +17,8 @@ MESSAGES = {
     "INVALID_TICK_SIZE": (422, "호가 단위에 맞지 않는 가격입니다."),
     "PRICE_OUT_OF_RANGE": (422, "가격 제한폭을 벗어났습니다."),
     "WATCHLIST_FULL": (422, "관심 종목은 50개까지 등록할 수 있습니다."),
+    "AMOUNT_TOO_SMALL": (422, "환전 금액이 너무 작습니다."),
+    "FX_RATE_ERROR": (502, "환율을 조회할 수 없습니다."),
     "MARKET_DATA_ERROR": (502, "시세를 조회할 수 없습니다."),
     "RATE_LIMITED": (429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
     "INTERNAL_ERROR": (500, "요청을 처리하지 못했습니다."),

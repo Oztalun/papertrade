@@ -18,6 +18,13 @@ from app.models import (
     utcnow,
 )
 from app.services.accounts import get_balance
+from app.services.fx import (
+    FxRateProvider,
+    current_rate,
+    realized_total,
+    usd_balance,
+    usd_to_krw,
+)
 from app.services.market_calendar import KST, MarketCalendar, load_holidays, session_on
 from app.services.market_data.base import MarketDataError
 from app.services.market_data.service import QuoteService
@@ -52,7 +59,9 @@ async def _current_price(
     return quote.price, quote.captured_at
 
 
-async def build_portfolio(session: AsyncSession, account_id: int, quotes: QuoteService) -> dict:
+async def build_portfolio(
+    session: AsyncSession, account_id: int, quotes: QuoteService, fx: FxRateProvider
+) -> dict:
     balance = await get_balance(session, account_id)
     holdings = await _holdings(session, account_id)
     prices = await asyncio.gather(*(_current_price(quotes, h.asset.symbol) for h in holdings))
@@ -105,7 +114,20 @@ async def build_portfolio(session: AsyncSession, account_id: int, quotes: QuoteS
             CashLedger.transaction_type.in_(["INITIAL_GRANT", "ADMIN_GRANT"]),
         )
     )
-    total = balance.balance + holdings_value
+    usd = await usd_balance(session, account_id)
+    usd_amount = usd.balance if usd else Decimal(0)
+    fx_rate = None
+    usd_value = fx_unrealized = Decimal(0)
+    if usd_amount:
+        rate = await current_rate(session, fx)
+        # 환율을 전혀 모르면 총자산이 급감해 보이지 않도록 취득 원가로 합산한다
+        usd_value = usd.cost_krw
+        if rate:
+            fx_rate = rate.rate
+            usd_value = usd_to_krw(usd_amount, fx_rate)
+            fx_unrealized = usd_value - usd.cost_krw
+
+    total = balance.balance + holdings_value + usd_value
     return {
         "balance": balance.balance,
         "reserved_amount": balance.reserved_amount,
@@ -116,6 +138,11 @@ async def build_portfolio(session: AsyncSession, account_id: int, quotes: QuoteS
         "realized_pnl": realized,
         "principal": principal,
         "return_rate": percent(total - principal, principal) or Decimal(0),
+        "usd_balance": usd_amount,
+        "usd_value_krw": usd_value,
+        "fx_rate": fx_rate,
+        "fx_unrealized_pnl": fx_unrealized,
+        "fx_realized_pnl": await realized_total(session, account_id),
         "holdings": items,
     }
 
@@ -161,6 +188,7 @@ async def record_snapshots(
     quotes: QuoteService,
     calendar: MarketCalendar,
     now: datetime | None = None,
+    fx: FxRateProvider | None = None,
 ) -> None:
     """거래일 폐장 30분 후부터, 아직 기록하지 않은 계좌의 당일 총자산을 종가로 남긴다."""
     now = now or utcnow()
@@ -180,21 +208,29 @@ async def record_snapshots(
         if not account_ids:
             return
         prices = await _closing_prices(session, quotes, cutoff)
+        rate = await current_rate(session, fx)
 
     for account_id in account_ids:
         try:
             async with sessionmaker() as session:
-                await _record_snapshot(session, account_id, today, prices, now)
+                await _record_snapshot(session, account_id, today, prices, rate, now)
         except Exception:
             logger.exception("스냅샷 기록 실패: account_id=%s", account_id)
 
 
-async def _record_snapshot(session, account_id, today, prices, now) -> None:
+async def _record_snapshot(session, account_id, today, prices, rate, now) -> None:
     balance = await get_balance(session, account_id, lock=True)
     holdings = await _holdings(session, account_id)
     # 종가를 하나라도 모르면 다음 실행 때 다시 시도한다
     if any(h.asset_id not in prices for h in holdings):
         return
+    cash_value = balance.balance
+    usd = await usd_balance(session, account_id)
+    if usd and usd.balance:
+        # 환율을 모르면 다음 실행 때 다시 시도한다
+        if rate is None:
+            return
+        cash_value += usd_to_krw(usd.balance, rate.rate)
     holdings_value = sum((prices[h.asset_id] * h.quantity for h in holdings), Decimal(0))
     snapshot = await session.scalar(
         select(AccountSnapshot).where(
@@ -204,9 +240,9 @@ async def _record_snapshot(session, account_id, today, prices, now) -> None:
     if snapshot is None:
         snapshot = AccountSnapshot(account_id=account_id, snapshot_date=today)
         session.add(snapshot)
-    snapshot.cash_value = balance.balance
+    snapshot.cash_value = cash_value
     snapshot.holdings_value = holdings_value
-    snapshot.total_value = balance.balance + holdings_value
+    snapshot.total_value = cash_value + holdings_value
     # 잠금 전에 반영된 지급액이 랭킹 원금에서 빠지지 않게 실제 기록 시각 이후로 남긴다
     snapshot.created_at = max(now, utcnow())
     await session.commit()

@@ -4,9 +4,15 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_account, get_quote_service, get_session
+from app.api.deps import (
+    get_current_account,
+    get_fx_provider,
+    get_quote_service,
+    get_session,
+)
 from app.models import Account, AccountSnapshot
 from app.schemas import portfolio as schemas
+from app.services.fx import FxRateProvider
 from app.services.market_data.service import QuoteService
 from app.services.portfolio import build_portfolio
 
@@ -18,8 +24,9 @@ async def read_portfolio(
     account: Account = Depends(get_current_account),
     session: AsyncSession = Depends(get_session),
     quotes: QuoteService = Depends(get_quote_service),
+    fx: FxRateProvider = Depends(get_fx_provider),
 ):
-    return await build_portfolio(session, account.id, quotes)
+    return await build_portfolio(session, account.id, quotes, fx)
 
 
 @router.get("/history", response_model=schemas.History)

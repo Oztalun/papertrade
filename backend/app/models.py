@@ -80,6 +80,8 @@ class AccountBalance(Base):
     currency: Mapped[str] = mapped_column(String(3), default="KRW")
     balance: Mapped[Decimal]
     reserved_amount: Mapped[Decimal] = mapped_column(default=Decimal(0))
+    # USD 잔액의 원화 취득 원가 (KRW 행은 0)
+    cost_krw: Mapped[Decimal] = mapped_column(default=Decimal(0), server_default="0")
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
     @property
@@ -273,15 +275,19 @@ class FxExchange(Base):
     """확장 단계(v0.6)."""
 
     __tablename__ = "fx_exchanges"
+    __table_args__ = (UniqueConstraint("account_id", "client_exchange_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    client_exchange_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     from_currency: Mapped[str] = mapped_column(String(3))
     to_currency: Mapped[str] = mapped_column(String(3))
     from_amount: Mapped[Decimal]
     to_amount: Mapped[Decimal]
     rate: Mapped[Decimal] = mapped_column(RATE)
     fee: Mapped[Decimal]
+    # 달러를 원화로 바꿀 때만
+    realized_pnl: Mapped[Decimal | None]
     created_at: Mapped[datetime] = created_at_column()
 
 

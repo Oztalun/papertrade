@@ -99,7 +99,7 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 - AdminUser: `{id, email, nickname, is_admin, is_active, balance, created_at}`
 - FxRate: `{base_currency: "USD", quote_currency: "KRW", rate, source, captured_at}`
 - FxExchange: `{id, client_exchange_id, from_currency, to_currency, from_amount, to_amount, rate, fee, realized_pnl, created_at}`
-- FxWallet: `{krw_available, usd_balance, usd_cost_krw, usd_value_krw, unrealized_pnl, realized_pnl}` (환율 조회 실패 시 `usd_value_krw`, `unrealized_pnl`은 null)
+- FxWallet: `{krw_available, usd_balance, usd_cost_krw, usd_value_krw, unrealized_pnl, realized_pnl}` (환율 조회에 실패하면 마지막으로 저장한 환율로 평가하고, 저장한 값도 없으면 `usd_value_krw`, `unrealized_pnl`은 null)
 
 ### 엔드포인트
 
@@ -136,6 +136,12 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 
 - `/admin/users`는 최근 가입 순이다. `balance`는 KRW 잔액이다.
 - 비활성 사용자의 대기 주문은 취소하지 않는다. 그대로 체결·만료된다.
+
+### 환전
+
+- `FxExchange.realized_pnl`은 USD를 KRW로 바꿀 때만 값이 있고, 반대 방향은 null이다. `fee`는 `from_currency` 금액이다.
+- 거부된 환전(422, 502)은 저장하지 않는다. 같은 `client_exchange_id`로 다시 보내면 새 요청으로 처리한다.
+- 원화 환산액은 원 미만을 버린다. USD 잔액이 0이면 `fx_rate`는 null, `fx_unrealized_pnl`은 `"0"`이다.
 
 ### 요청 제한
 
