@@ -72,6 +72,18 @@ class MarketCalendar:
         holidays = await load_holidays(session, now.astimezone(KST).date())
         return status_at(now, holidays)
 
+    async def closes_after(self, session: AsyncSession, moment: datetime) -> datetime | None:
+        """moment 이후 처음 오는 폐장 시각. 지정가 주문의 만료 시각이다. 항상 장중이면 None."""
+        if self.always_open:
+            return None
+        day = moment.astimezone(KST).date()
+        holidays = await load_holidays(session, day)
+        for offset in range(31):
+            hours = session_on(day + timedelta(days=offset), holidays)
+            if hours and moment < hours[1]:
+                return hours[1]
+        return None
+
     async def opened_at(self, session: AsyncSession, now: datetime) -> datetime | None:
         """지금 장중이면 오늘 개장 시각, 아니면 None."""
         if self.always_open:

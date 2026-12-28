@@ -120,8 +120,10 @@ class Order(Base):
         UniqueConstraint("account_id", "client_order_id"),
         CheckConstraint("side IN ('BUY', 'SELL')", name="side"),
         CheckConstraint(
-            "status IN ('PENDING', 'FILLED', 'REJECTED', 'CANCELED')", name="status"
+            "status IN ('PENDING', 'FILLED', 'REJECTED', 'CANCELED', 'EXPIRED')", name="status"
         ),
+        CheckConstraint("order_type IN ('MARKET', 'LIMIT')", name="order_type"),
+        CheckConstraint("(order_type = 'LIMIT') = (limit_price IS NOT NULL)", name="limit_price"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("reserved_amount >= 0", name="reserved_nonnegative"),
         Index(None, "status", "created_at"),
@@ -133,6 +135,8 @@ class Order(Base):
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"))
     client_order_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     side: Mapped[str] = mapped_column(String(4))
+    order_type: Mapped[str] = mapped_column(String(6), default="MARKET", server_default="MARKET")
+    limit_price: Mapped[Decimal | None]
     quantity: Mapped[int]
     status: Mapped[str] = mapped_column(String(10))
     reference_price: Mapped[Decimal | None]
