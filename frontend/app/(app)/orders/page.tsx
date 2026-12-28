@@ -74,23 +74,23 @@ export default function OrdersPage() {
               <tbody>
                 {data.items.map((o) => (
                   <tr key={o.id}>
-                    <td>{formatDateTime(o.created_at)}</td>
-                    <td>
+                    <td data-label="접수 시각">{formatDateTime(o.created_at)}</td>
+                    <td data-label="종목">
                       <Link className="underline" href={`/stocks/${o.symbol}`}>
                         {o.name}
                       </Link>
                     </td>
-                    <td>
+                    <td data-label="구분">
                       <SideLabel side={o.side} />
                     </td>
-                    <td>{o.order_type === "LIMIT" ? "지정가" : "시장가"}</td>
-                    <td>{formatKRW(o.limit_price)}</td>
-                    <td>
+                    <td data-label="유형">{o.order_type === "LIMIT" ? "지정가" : "시장가"}</td>
+                    <td data-label="지정가">{formatKRW(o.limit_price)}</td>
+                    <td data-label="체결/주문">
                       {formatNumber(o.filled_quantity)} / {formatNumber(o.quantity)}
                     </td>
-                    <td>{formatKRW(o.reference_price)}</td>
-                    <td>{o.status === "PENDING" && o.side === "BUY" ? formatKRW(o.reserved_amount) : "—"}</td>
-                    <td>
+                    <td data-label="접수 가격">{formatKRW(o.reference_price)}</td>
+                    <td data-label="예약 금액">{o.status === "PENDING" && o.side === "BUY" ? formatKRW(o.reserved_amount) : "—"}</td>
+                    <td data-label="상태">
                       {statusName[o.status]}
                       {o.reject_reason && <span className="ml-1 text-xs text-slate-500">({o.reject_reason})</span>}
                     </td>

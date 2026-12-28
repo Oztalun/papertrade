@@ -78,24 +78,24 @@ export default function DashboardPage() {
                 <tbody>
                   {p.holdings.map((h) => (
                     <tr key={h.symbol}>
-                      <td>
+                      <td data-label="종목">
                         <Link className="underline" href={`/stocks/${h.symbol}`}>
                           {h.name}
                         </Link>
                       </td>
-                      <td>
+                      <td data-label="보유 (예약)">
                         {formatNumber(h.quantity)} ({formatNumber(h.reserved_quantity)})
                       </td>
-                      <td>{formatKRW(h.average_price)}</td>
-                      <td>{formatKRW(h.current_price)}</td>
-                      <td>{formatKRW(h.value)}</td>
-                      <td>
+                      <td data-label="평균 매입가">{formatKRW(h.average_price)}</td>
+                      <td data-label="현재가">{formatKRW(h.current_price)}</td>
+                      <td data-label="평가 금액">{formatKRW(h.value)}</td>
+                      <td data-label="평가 손익">
                         <Signed value={h.unrealized_pnl} />
                       </td>
-                      <td>
+                      <td data-label="수익률">
                         <Signed value={h.return_rate} suffix="%" />
                       </td>
-                      <td>{formatDateTime(h.quote_captured_at)}</td>
+                      <td data-label="시세 시각">{formatDateTime(h.quote_captured_at)}</td>
                       <td>
                         <Link className="btn-ghost" href={`/stocks/${h.symbol}?side=SELL`}>
                           매도

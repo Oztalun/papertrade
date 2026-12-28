@@ -74,13 +74,13 @@ export default function RankingsPage() {
               <tbody>
                 {data.items.map((e, i) => (
                   <tr key={filter.offset + i} className={e.is_me ? "bg-amber-50 font-semibold" : undefined}>
-                    <td>{formatNumber(e.rank)}</td>
-                    <td>
+                    <td data-label="순위">{formatNumber(e.rank)}</td>
+                    <td data-label="닉네임">
                       {e.nickname}
                       {e.is_me && " (나)"}
                     </td>
-                    <td>{formatKRW(e.total_value)}</td>
-                    <td>
+                    <td data-label="총자산">{formatKRW(e.total_value)}</td>
+                    <td data-label={`수익률 (${periodName[filter.period]})`}>
                       <Signed value={e.return_rate} suffix="%" />
                     </td>
                   </tr>

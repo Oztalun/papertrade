@@ -64,27 +64,30 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <>
       <header className="border-b border-slate-200 bg-white">
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-1 px-4 py-3">
-          <span className="mr-4 font-bold">PaperTrade</span>
-          {[...links, ...(user.is_admin ? [{ href: "/admin", label: "관리자" }] : [])].map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className="tab aria-[current=page]:bg-slate-900 aria-[current=page]:text-white"
-              aria-current={(href === "/" ? pathname === "/" : pathname.startsWith(href)) ? "page" : undefined}
-            >
-              {label}
-              {href === "/notifications" && unread > 0 && (
-                <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">
-                  {unread > 99 ? "99+" : unread}
-                  <span className="sr-only">개 읽지 않음</span>
-                </span>
-              )}
-            </Link>
-          ))}
-          <span className="ml-auto mr-3 text-sm text-slate-500">{user.nickname}</span>
+          <span className="font-bold">PaperTrade</span>
+          <span className="mr-3 ml-auto max-w-40 truncate text-sm text-slate-500">{user.nickname}</span>
           <button className="btn-ghost" onClick={logout}>
             로그아웃
           </button>
+          {/* 메뉴가 많아 이름·로그아웃 아래 줄에 둔다. */}
+          <div className="flex w-full flex-wrap gap-1 pt-1">
+            {[...links, ...(user.is_admin ? [{ href: "/admin", label: "관리자" }] : [])].map(({ href, label }) => (
+              <Link
+                key={href}
+                href={href}
+                className="tab aria-[current=page]:bg-slate-900 aria-[current=page]:text-white"
+                aria-current={(href === "/" ? pathname === "/" : pathname.startsWith(href)) ? "page" : undefined}
+              >
+                {label}
+                {href === "/notifications" && unread > 0 && (
+                  <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">
+                    {unread > 99 ? "99+" : unread}
+                    <span className="sr-only">개 읽지 않음</span>
+                  </span>
+                )}
+              </Link>
+            ))}
+          </div>
         </nav>
       </header>
       <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
