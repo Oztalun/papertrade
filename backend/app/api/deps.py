@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import api_error
 from app.core.security import COOKIE_NAME, decode_token
 from app.models import Account, User
+from app.services.fx import FxRateProvider
 from app.services.market_data.service import QuoteService
 
 
@@ -37,6 +38,10 @@ def _check_limit(request: Request, key: str, limit: int) -> None:
 
 def get_quote_service(request: Request) -> QuoteService:
     return request.app.state.quote_service
+
+
+def get_fx_provider(request: Request) -> FxRateProvider:
+    return request.app.state.fx_provider
 
 
 async def get_session(request: Request):

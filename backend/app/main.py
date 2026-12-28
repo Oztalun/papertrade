@@ -11,6 +11,7 @@ from app.api import (
     admin,
     assets,
     auth,
+    fx,
     market,
     notifications,
     orders,
@@ -23,6 +24,7 @@ from app.core.config import Settings
 from app.core.db import create_engine, create_sessionmaker
 from app.core.errors import api_error
 from app.core.ratelimit import RateLimiter
+from app.services.fx import MockFxRateProvider
 from app.services.market_calendar import MarketCalendar
 from app.services.market_data.kis import KisProvider
 from app.services.market_data.mock import MockProvider
@@ -48,13 +50,19 @@ async def lifespan(app: FastAPI):
     app.state.quote_service = QuoteService(
         build_provider(settings), settings.quote_cache_ttl_seconds
     )
+    app.state.fx_provider = MockFxRateProvider()
     app.state.calendar = MarketCalendar(
         settings.market_always_open and settings.market_data_provider == "mock"
     )
     scheduler = None
     if settings.scheduler_enabled and engine:
         scheduler = asyncio.create_task(
-            run_scheduler(app.state.sessionmaker, app.state.quote_service, app.state.calendar)
+            run_scheduler(
+                app.state.sessionmaker,
+                app.state.quote_service,
+                app.state.calendar,
+                app.state.fx_provider,
+            )
         )
     yield
     if scheduler:
@@ -87,6 +95,7 @@ async def unhandled_error(request: Request, exc: Exception):
 
 
 app.include_router(auth.router)
+app.include_router(fx.router)
 app.include_router(account.router)
 app.include_router(admin.router)
 app.include_router(assets.router)
