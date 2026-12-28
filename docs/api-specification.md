@@ -1,4 +1,4 @@
-# PaperTrade API 명세 (v0.1~v0.3)
+# PaperTrade API 명세 (v0.1~v0.3.1)
 
 정책의 기준은 `기획서.md`이고, 백엔드와 프론트엔드 사이의 계약은 이 문서다.
 
@@ -20,8 +20,9 @@
 - Account: `{id, currency, balance, reserved_amount, available, initial_cash, created_at}`
 - Asset: `{id, symbol, name, market, currency, is_active}` (market: KOSPI | KOSDAQ)
 - Quote: `{symbol, price, open, high, low, change, change_rate, volume, currency, source, is_realtime, captured_at}`
-- Order: `{id, client_order_id, symbol, name, side, quantity, filled_quantity, status, reference_price, reserved_amount, reject_reason, created_at, updated_at}`
-  (side: BUY | SELL, status: PENDING | FILLED | REJECTED | CANCELED, `reject_reason`은 문자열 또는 null)
+- Order: `{id, client_order_id, symbol, name, side, order_type, limit_price, quantity, filled_quantity, status, reference_price, reserved_amount, reject_reason, created_at, updated_at}`
+  (side: BUY | SELL, order_type: MARKET | LIMIT, status: PENDING | FILLED | REJECTED | CANCELED | EXPIRED,
+  `limit_price`는 지정가면 문자열, 시장가면 null. `reject_reason`은 문자열 또는 null)
 - Trade: `{id, order_id, symbol, name, side, quantity, price, currency, fee, total_amount, realized_pnl, created_at}`
   (`total_amount`는 price × quantity이며 수수료 제외, `realized_pnl`은 매수면 null)
 - Holding: `{symbol, name, quantity, reserved_quantity, total_cost, average_price, current_price, value, unrealized_pnl, return_rate, quote_captured_at}`
@@ -40,7 +41,7 @@
 | GET | /assets/{symbol} | | Asset | 404 ASSET_NOT_FOUND |
 | GET | /quotes/{symbol} | | Quote | 502 MARKET_DATA_ERROR |
 | GET | /market/status | | `{is_open, closes_at, next_open_at}` (해당 없으면 null) | |
-| POST | /orders | `{symbol, side, quantity(1 이상), client_order_id(UUID)}` | 201 Order. 같은 client_order_id 재요청은 200과 기존 Order | 404 ASSET_NOT_FOUND, 422 INSUFFICIENT_CASH, 422 INSUFFICIENT_QUANTITY, 422 TRADING_HALTED, 502 MARKET_DATA_ERROR |
+| POST | /orders | `{symbol, side, quantity(1 이상), client_order_id(UUID), order_type?, limit_price?}` | 201 Order. 같은 client_order_id 재요청은 200과 기존 Order | 404 ASSET_NOT_FOUND, 422 INSUFFICIENT_CASH, 422 INSUFFICIENT_QUANTITY, 422 TRADING_HALTED, 422 INVALID_TICK_SIZE, 422 PRICE_OUT_OF_RANGE, 502 MARKET_DATA_ERROR |
 | GET | /orders?status= | | 목록 Order | |
 | POST | /orders/{id}/cancel | | Order | 404 ORDER_NOT_FOUND, 409 ORDER_NOT_PENDING |
 | GET | /trades | | 목록 Trade | |
@@ -53,13 +54,25 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 
 | 응답 | 주문 저장 | 같은 `client_order_id`로 다시 보내면 |
 |---|---|---|
-| 422 INSUFFICIENT_CASH, INSUFFICIENT_QUANTITY, TRADING_HALTED | `REJECTED`로 저장 | 200과 저장된 `REJECTED` Order. 다시 검증하지 않는다 |
+| 422 INSUFFICIENT_CASH, INSUFFICIENT_QUANTITY, TRADING_HALTED, INVALID_TICK_SIZE, PRICE_OUT_OF_RANGE | `REJECTED`로 저장 | 200과 저장된 `REJECTED` Order. 다시 검증하지 않는다 |
 | 404 ASSET_NOT_FOUND, 422 입력 검증 오류, 502 MARKET_DATA_ERROR | 저장 안 함 | 새 요청으로 처리한다 |
 
 - 거부된 주문을 다시 시도하려면 새 `client_order_id`를 쓴다.
 - 응답을 받지 못했거나(네트워크 오류) 502면 같은 `client_order_id`로 다시 보낸다.
-- 200 응답의 `status`는 `REJECTED`, `PENDING`, `CANCELED`일 수 있으므로 성공으로 간주하지 말고 확인한다.
+- 200 응답의 `status`는 `REJECTED`, `PENDING`, `CANCELED`, `EXPIRED`일 수 있으므로 성공으로 간주하지 말고 확인한다.
 - 같은 `client_order_id`에 다른 내용을 보내도 기존 Order를 반환한다.
+
+## 지정가 주문
+
+정책은 기획서 4.7, 5.6, 7.5를 따른다.
+
+- `order_type`은 `MARKET`(기본) 또는 `LIMIT`. `LIMIT`이면 `limit_price`(Decimal 문자열, 원 단위 정수)가 필수이고, `MARKET`이면 보내지 않는다. 어기면 422 입력 검증 오류다.
+- 호가 단위(`limit_price` 기준): 2000 미만 1, 5000 미만 5, 20000 미만 10, 50000 미만 50, 200000 미만 100, 500000 미만 500, 그 이상 1000.
+- 가격 제한폭: 전일 종가 = `Quote.price - Quote.change`. 허용 범위는 `ceil(전일 종가 × 0.7)` 이상 `floor(전일 종가 × 1.3)` 이하다.
+- 접수 응답은 201이며 즉시 체결이면 `FILLED`, 아니면 `PENDING`이다. 장외에도 접수한다.
+- `PENDING` 지정가 매수의 `reserved_amount`는 `limit_price × quantity + floor(limit_price × quantity × 0.0005)`다. 매도는 수량을 예약한다.
+- 당일 폐장까지 미체결이면 `EXPIRED`가 되고 예약이 해제된다. 장외 접수분은 다음 거래일 폐장까지다.
+- 취소는 기존 `/orders/{id}/cancel`을 쓴다.
 
 ## 개발 설정
 
