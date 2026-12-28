@@ -127,6 +127,13 @@ export interface RankingEntry {
   is_me: boolean;
 }
 
+export interface WatchItem {
+  symbol: string;
+  name: string;
+  market: Asset["market"];
+  created_at: string;
+}
+
 export interface Page<T> {
   items: T[];
   total: number;
