@@ -134,6 +134,21 @@ export interface WatchItem {
   created_at: string;
 }
 
+export type NotificationType = "ORDER_FILLED" | "ORDER_EXPIRED" | "ORDER_REJECTED" | "CASH_GRANT";
+
+export interface Notification {
+  id: number;
+  type: NotificationType;
+  message: string;
+  order_id: number | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationPage extends Page<Notification> {
+  unread_count: number;
+}
+
 export interface Page<T> {
   items: T[];
   total: number;

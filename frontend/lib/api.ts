@@ -1,4 +1,5 @@
 export const UNAUTHORIZED_EVENT = "papertrade:unauthorized";
+export const NOTIFICATIONS_CHANGED_EVENT = "papertrade:notifications-changed";
 
 export class ApiError extends Error {
   status: number;

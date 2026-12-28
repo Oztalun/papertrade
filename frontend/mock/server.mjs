@@ -71,6 +71,7 @@ function newUser({ email, password, nickname }) {
     trades: [],
     history: [],
     watchlist: [], // 최신순 WatchItem
+    notifications: [], // 최신순 Notification
   };
   const days = SEED_HISTORY ? 90 : 0;
   for (let i = days; i >= 0; i--) {
@@ -86,6 +87,12 @@ function newUser({ email, password, nickname }) {
   users.set(email, state);
   return state;
 }
+
+function notify(user, type, message, order_id = null) {
+  user.notifications.unshift({ id: user.notifications.length + 1, type, message, order_id, is_read: false, created_at: now() });
+}
+
+const orderLabel = (o) => `${o.name} ${o.quantity}주 ${o.side === "BUY" ? "매수" : "매도"} 주문`;
 
 function placeOrder(user, body) {
   const { symbol, side, quantity, client_order_id, order_type = "MARKET", limit_price } = body;
@@ -206,6 +213,7 @@ function sweepLimitOrders(user) {
     if (EXPIRE_AFTER_MS && Date.now() - Date.parse(order.created_at) >= EXPIRE_AFTER_MS) {
       release(user, order);
       Object.assign(order, { status: "EXPIRED", updated_at: now() });
+      notify(user, "ORDER_EXPIRED", `${orderLabel(order)}이 만료되었습니다.`, order.id);
       continue;
     }
     if (!OPEN) continue;
@@ -214,6 +222,7 @@ function sweepLimitOrders(user) {
     if (order.side === "BUY" ? price <= limit : price >= limit) {
       release(user, order);
       fill(user, order, limit);
+      notify(user, "ORDER_FILLED", `${orderLabel(order)}이 체결되었습니다.`, order.id);
     }
   }
 }
@@ -404,6 +413,21 @@ function route(req, url, body, res) {
   }
   if ((m = match("DELETE", /^\/watchlist\/([^/]+)$/))) {
     user.watchlist = user.watchlist.filter((w) => w.symbol !== m[1]);
+    return [204];
+  }
+  if (is("GET", "/notifications")) {
+    const unread = user.notifications.filter((n) => !n.is_read);
+    const items = q.get("unread_only") === "true" ? unread : user.notifications;
+    return [200, { ...page(items, q), unread_count: unread.length }];
+  }
+  if (is("POST", "/notifications/read-all")) {
+    for (const n of user.notifications) n.is_read = true;
+    return [204];
+  }
+  if ((m = match("POST", /^\/notifications\/([^/]+)\/read$/))) {
+    const n = user.notifications.find((x) => String(x.id) === m[1]);
+    if (!n) throw new Fail(404, "NOTIFICATION_NOT_FOUND", "알림을 찾을 수 없습니다.");
+    n.is_read = true;
     return [204];
   }
   if (is("GET", "/portfolio")) return [200, portfolio(user)];

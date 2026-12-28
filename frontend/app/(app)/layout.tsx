@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ErrorNote, Loading } from "@/components/ui";
 import { useApi } from "@/hooks/use-api";
-import { request, UNAUTHORIZED_EVENT } from "@/lib/api";
-import type { User } from "@/lib/types";
+import { NOTIFICATIONS_CHANGED_EVENT, request, UNAUTHORIZED_EVENT } from "@/lib/api";
+import type { NotificationPage, User } from "@/lib/types";
 
 const links = [
   { href: "/", label: "대시보드" },
@@ -15,6 +15,7 @@ const links = [
   { href: "/orders", label: "주문" },
   { href: "/trades", label: "거래 내역" },
   { href: "/rankings", label: "랭킹" },
+  { href: "/notifications", label: "알림" },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -29,6 +30,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   const { data: user, error } = useApi<User>("/auth/me");
+
+  // 읽지 않은 수는 30초마다, 알림을 읽으면 바로 다시 조회한다.
+  const { data: notifications, reload: reloadUnread } = useApi<NotificationPage>(
+    "/notifications?unread_only=true&limit=1",
+    30_000,
+  );
+  useEffect(() => {
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, reloadUnread);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, reloadUnread);
+  }, [reloadUnread]);
+  const unread = notifications?.unread_count ?? 0;
 
   async function logout() {
     try {
@@ -60,6 +72,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               aria-current={(href === "/" ? pathname === "/" : pathname.startsWith(href)) ? "page" : undefined}
             >
               {label}
+              {href === "/notifications" && unread > 0 && (
+                <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">
+                  {unread > 99 ? "99+" : unread}
+                  <span className="sr-only">개 읽지 않음</span>
+                </span>
+              )}
             </Link>
           ))}
           <span className="ml-auto mr-3 text-sm text-slate-500">{user.nickname}</span>
