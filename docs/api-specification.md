@@ -72,7 +72,7 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 - 접수 응답은 201이며 즉시 체결이면 `FILLED`, 아니면 `PENDING`이다. 장외에도 접수한다.
 - `PENDING` 지정가 매수의 `reserved_amount`는 `limit_price × quantity + floor(limit_price × quantity × 0.0005)`다. 매도는 수량을 예약한다.
 - 당일 폐장까지 미체결이면 `EXPIRED`가 되고 예약이 해제된다. 장외 접수분은 다음 거래일 폐장까지다.
-- 취소는 기존 `/orders/{id}/cancel`을 쓴다.
+- 취소는 기존 `/orders/{id}/cancel`을 쓴다. 만료 시각이 지난 주문을 취소하면 `CANCELED`가 아니라 `EXPIRED`가 되고 409 ORDER_NOT_PENDING이다.
 
 ## 개발 설정
 

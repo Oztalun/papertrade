@@ -305,7 +305,9 @@ def _release(order: Order, balance: AccountBalance, holding: Holding | None) -> 
         holding.reserved_quantity -= order.quantity
 
 
-async def cancel_order(session: AsyncSession, account_id: int, order_id: int) -> Order:
+async def cancel_order(
+    session: AsyncSession, account_id: int, order_id: int, calendar: MarketCalendar
+) -> Order:
     balance = await get_balance(session, account_id, lock=True)
     order = await session.scalar(
         select(Order)
@@ -316,7 +318,15 @@ async def cancel_order(session: AsyncSession, account_id: int, order_id: int) ->
         raise api_error("ORDER_NOT_FOUND")
     if order.status != "PENDING":
         raise api_error("ORDER_NOT_PENDING")
-    _release(order, balance, await _get_holding(session, account_id, order.asset_id))
+    holding = await _get_holding(session, account_id, order.asset_id)
+    _release(order, balance, holding)
+    # 스케줄러가 처리하기 전이라도 만료 시각이 지난 지정가 주문은 취소가 아니라 만료다
+    if order.order_type == "LIMIT":
+        closes_at = await calendar.closes_after(session, order.created_at)
+        if closes_at and utcnow() >= closes_at:
+            order.status = "EXPIRED"
+            await session.commit()
+            raise api_error("ORDER_NOT_PENDING")
     order.status = "CANCELED"
     await session.commit()
     return order
