@@ -31,6 +31,20 @@ const assets = [
   base,
 }));
 
+// 요청 제한 (1분 기준). 로그인·가입은 IP당, 주문·환전은 사용자당.
+const AUTH_LIMIT = Number(process.env.AUTH_RATE_LIMIT ?? 10);
+const TRADE_LIMIT = Number(process.env.TRADE_RATE_LIMIT ?? 60);
+const hits = new Map(); // key -> 최근 1분의 요청 시각
+function rateLimit(res, key, limit) {
+  const recent = (hits.get(key) ?? []).filter((t) => Date.now() - t < 60_000);
+  hits.set(key, recent);
+  if (recent.length >= limit) {
+    res.setHeader("Retry-After", Math.ceil((recent[0] + 60_000 - Date.now()) / 1000));
+    throw new Fail(429, "RATE_LIMITED", "요청이 너무 많습니다.");
+  }
+  recent.push(Date.now());
+}
+
 const users = new Map(); // email -> state
 const sessions = new Map(); // token -> email
 
@@ -438,6 +452,11 @@ function route(req, url, body, res) {
     res.setHeader("Set-Cookie", `access_token=${token}; HttpOnly; SameSite=Lax; Path=/`);
   };
 
+  if (is("POST", "/auth/signup") || is("POST", "/auth/login")) {
+    // Next 프록시를 거치면 원래 IP는 X-Forwarded-For에 있다.
+    rateLimit(res, `${path}:${req.headers["x-forwarded-for"] ?? req.socket.remoteAddress}`, AUTH_LIMIT);
+  }
+
   if (is("POST", "/auth/signup")) {
     if (!body.email?.includes("@")) throw invalid("email", "이메일 형식이 아닙니다.");
     if (!body.password || body.password.length < 8) throw invalid("password", "8자 이상");
@@ -514,6 +533,7 @@ function route(req, url, body, res) {
     const later = new Date(Date.now() + 6 * 3_600_000).toISOString();
     return [200, { is_open: OPEN, closes_at: OPEN ? later : null, next_open_at: OPEN ? null : later }];
   }
+  if (is("POST", "/orders") || is("POST", "/fx/exchange")) rateLimit(res, `${path}:${user.id}`, TRADE_LIMIT);
   if (is("POST", "/orders")) return placeOrder(user, body);
   if (is("GET", "/orders")) {
     const status = q.get("status");

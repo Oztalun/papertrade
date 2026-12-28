@@ -124,7 +124,8 @@ export function OrderForm({
       onOrdered();
     } catch (e) {
       const failure = e as ApiError;
-      if (failure.status >= 400 && failure.status < 500) {
+      // 429는 처리 전에 막힌 것이라, 앞선 시도의 ID를 버리지 않는다.
+      if (failure.status >= 400 && failure.status < 500 && failure.status !== 429) {
         attempt.current = null;
         setConfirming(false);
       }
