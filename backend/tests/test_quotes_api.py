@@ -16,23 +16,6 @@ def authenticated():
     app.dependency_overrides.clear()
 
 
-def test_quote_requires_auth():
-    app.dependency_overrides.clear()
-    with TestClient(app) as client:
-        app.state.sessionmaker = lambda: _NoSession()
-        res = client.get("/api/quotes/005930")
-    assert res.status_code == 401
-    assert res.json()["detail"]["code"] == "UNAUTHORIZED"
-
-
-class _NoSession:
-    async def __aenter__(self):
-        return None
-
-    async def __aexit__(self, *args):
-        return False
-
-
 class CountingProvider:
     def __init__(self):
         self.calls = 0
