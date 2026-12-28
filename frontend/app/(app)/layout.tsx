@@ -13,6 +13,7 @@ const links = [
   { href: "/stocks", label: "종목" },
   { href: "/orders", label: "주문" },
   { href: "/trades", label: "거래 내역" },
+  { href: "/rankings", label: "랭킹" },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

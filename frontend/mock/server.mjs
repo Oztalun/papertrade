@@ -262,6 +262,33 @@ function portfolio(user) {
   };
 }
 
+// 기획서 7.6. mock에는 스냅샷 배치가 없어 현재 총자산을 최신 스냅샷으로 쓴다.
+function rankings(me, q) {
+  const by = q.get("by") ?? "total_value";
+  const period = q.get("period") ?? "all";
+  const days = { all: 0, "7d": 7, "30d": 30 }[period];
+  if (!["total_value", "return_rate"].includes(by)) throw invalid("by", "total_value 또는 return_rate");
+  if (days === undefined) throw invalid("period", "all, 7d, 30d");
+  const startDate = new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10);
+  const entries = [...users.values()]
+    .map((u) => {
+      const total = Number(portfolio(u).total_value);
+      // 시작 스냅샷이 없으면 가입 시점(지급액) 기준
+      const start = days ? u.history.findLast((h) => h.snapshot_date <= startDate) : undefined;
+      const base = start ? Number(start.total_value) : INITIAL_CASH;
+      return { nickname: u.nickname, total, returns: ((total - base) / base) * 100, is_me: u === me };
+    })
+    .sort((a, b) => (by === "total_value" ? b.total - a.total : b.returns - a.returns))
+    .map((e, i) => ({
+      rank: i + 1,
+      nickname: e.nickname,
+      total_value: dec(e.total),
+      return_rate: e.returns.toFixed(2),
+      is_me: e.is_me,
+    }));
+  return { ...page(entries, q), me: entries.find((e) => e.is_me) ?? null };
+}
+
 const page = (items, q) => {
   const limit = Number(q.get("limit") ?? 50);
   const offset = Number(q.get("offset") ?? 0);
@@ -361,6 +388,7 @@ function route(req, url, body, res) {
   if ((m = match("POST", /^\/orders\/([^/]+)\/cancel$/))) return [200, cancelOrder(user, m[1])];
   if (is("GET", "/trades")) return [200, page(user.trades, q)];
   if (is("GET", "/portfolio")) return [200, portfolio(user)];
+  if (is("GET", "/rankings")) return [200, rankings(user, q)];
   if (is("GET", "/portfolio/history")) {
     const from = q.get("from") ?? "";
     const to = q.get("to") ?? "9999-99-99";

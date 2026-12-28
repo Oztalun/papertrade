@@ -2,14 +2,14 @@
 export type Decimal = string;
 
 export interface User {
-  id: number | string;
+  id: number;
   email: string;
   nickname: string;
   created_at: string;
 }
 
 export interface Account {
-  id: number | string;
+  id: number;
   currency: string;
   balance: Decimal;
   reserved_amount: Decimal;
@@ -19,7 +19,7 @@ export interface Account {
 }
 
 export interface Asset {
-  id: number | string;
+  id: number;
   symbol: string;
   name: string;
   market: "KOSPI" | "KOSDAQ";
@@ -53,7 +53,7 @@ export type OrderStatus = "PENDING" | "FILLED" | "REJECTED" | "CANCELED" | "EXPI
 export type OrderType = "MARKET" | "LIMIT";
 
 export interface Order {
-  id: number | string;
+  id: number;
   client_order_id: string;
   symbol: string;
   name: string;
@@ -64,15 +64,15 @@ export interface Order {
   filled_quantity: number;
   status: OrderStatus;
   reference_price: Decimal | null;
-  reserved_amount: Decimal | null;
+  reserved_amount: Decimal;
   reject_reason: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface Trade {
-  id: number | string;
-  order_id: number | string;
+  id: number;
+  order_id: number;
   symbol: string;
   name: string;
   side: Side;
@@ -117,6 +117,14 @@ export interface Snapshot {
   cash_value: Decimal;
   holdings_value: Decimal;
   total_value: Decimal;
+}
+
+export interface RankingEntry {
+  rank: number;
+  nickname: string;
+  total_value: Decimal;
+  return_rate: Decimal;
+  is_me: boolean;
 }
 
 export interface Page<T> {
