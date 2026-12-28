@@ -12,6 +12,7 @@ MESSAGES = {
     "TRADING_HALTED": (422, "거래가 정지된 종목입니다."),
     "INVALID_TICK_SIZE": (422, "호가 단위에 맞지 않는 가격입니다."),
     "PRICE_OUT_OF_RANGE": (422, "가격 제한폭을 벗어났습니다."),
+    "WATCHLIST_FULL": (422, "관심 종목은 50개까지 등록할 수 있습니다."),
     "MARKET_DATA_ERROR": (502, "시세를 조회할 수 없습니다."),
 }
 
