@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 
-from app.api import account, assets, auth, market, orders, quotes
+from app.api import account, assets, auth, market, orders, portfolio, quotes
 from app.core.config import Settings
 from app.core.db import create_engine, create_sessionmaker
 from app.services.market_calendar import MarketCalendar
@@ -54,4 +54,5 @@ app.include_router(account.router)
 app.include_router(assets.router)
 app.include_router(market.router)
 app.include_router(orders.router)
+app.include_router(portfolio.router)
 app.include_router(quotes.router)

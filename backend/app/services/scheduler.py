@@ -5,12 +5,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.services.market_calendar import MarketCalendar
 from app.services.market_data.service import QuoteService
+from app.services.portfolio import record_snapshots
 from app.services.trading import fill_pending_orders
 
 logger = logging.getLogger(__name__)
 
 INTERVAL_SECONDS = 60
-JOBS = [fill_pending_orders]
+JOBS = [fill_pending_orders, record_snapshots]
 
 
 async def run_scheduler(
