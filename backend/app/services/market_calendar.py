@@ -71,3 +71,13 @@ class MarketCalendar:
             return MarketStatus(is_open=True)
         holidays = await load_holidays(session, now.astimezone(KST).date())
         return status_at(now, holidays)
+
+    async def opened_at(self, session: AsyncSession, now: datetime) -> datetime | None:
+        """지금 장중이면 오늘 개장 시각, 아니면 None."""
+        if self.always_open:
+            return now
+        holidays = await load_holidays(session, now.astimezone(KST).date())
+        hours = session_on(now.astimezone(KST).date(), holidays)
+        if hours and hours[0] <= now < hours[1]:
+            return hours[0]
+        return None

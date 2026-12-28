@@ -1,14 +1,16 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 
-from app.api import account, assets, auth, market, quotes
+from app.api import account, assets, auth, market, orders, quotes
 from app.core.config import Settings
 from app.core.db import create_engine, create_sessionmaker
 from app.services.market_calendar import MarketCalendar
 from app.services.market_data.kis import KisProvider
 from app.services.market_data.mock import MockProvider
 from app.services.market_data.service import QuoteService
+from app.services.scheduler import run_scheduler
 
 
 def build_provider(settings: Settings):
@@ -31,7 +33,16 @@ async def lifespan(app: FastAPI):
     app.state.calendar = MarketCalendar(
         settings.market_always_open and settings.market_data_provider == "mock"
     )
+    scheduler = None
+    if settings.scheduler_enabled and engine:
+        scheduler = asyncio.create_task(
+            run_scheduler(app.state.sessionmaker, app.state.quote_service, app.state.calendar)
+        )
     yield
+    if scheduler:
+        scheduler.cancel()
+        with suppress(asyncio.CancelledError):
+            await scheduler
     await app.state.quote_service.aclose()
     if engine:
         await engine.dispose()
@@ -42,4 +53,5 @@ app.include_router(auth.router)
 app.include_router(account.router)
 app.include_router(assets.router)
 app.include_router(market.router)
+app.include_router(orders.router)
 app.include_router(quotes.router)
