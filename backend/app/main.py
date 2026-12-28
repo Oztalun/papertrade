@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.api import (
     account,
+    admin,
     assets,
     auth,
     market,
@@ -62,6 +63,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="PaperTrade API", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(account.router)
+app.include_router(admin.router)
 app.include_router(assets.router)
 app.include_router(market.router)
 app.include_router(notifications.router)

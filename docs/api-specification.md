@@ -132,6 +132,11 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 - `unread_count`는 `unread_only`와 페이지에 관계없이 안 읽은 알림 전체 수다. 응답은 `{"items": [...], "total": 0, "unread_count": 0}`이다.
 - 주문 알림은 접수 뒤 `PENDING`이 된 주문에만 만든다. 접수 응답에서 바로 `FILLED`, `REJECTED`인 주문과 직접 취소한 주문은 알리지 않는다.
 
+### 관리자
+
+- `/admin/users`는 최근 가입 순이다. `balance`는 KRW 잔액이다.
+- 비활성 사용자의 대기 주문은 취소하지 않는다. 그대로 체결·만료된다.
+
 ### 요청 제한
 
 - 초과 시 429 `{"detail": {"code": "RATE_LIMITED", ...}}`와 `Retry-After` 헤더(초).

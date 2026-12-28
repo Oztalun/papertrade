@@ -25,6 +25,7 @@ class User(BaseModel):
     id: int
     email: str
     nickname: str
+    is_admin: bool
     created_at: datetime
 
 

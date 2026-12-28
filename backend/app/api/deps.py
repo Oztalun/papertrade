@@ -25,8 +25,14 @@ async def get_current_user(
     token = request.cookies.get(COOKIE_NAME)
     user_id = token and decode_token(token, request.app.state.settings.jwt_secret)
     user = await session.get(User, user_id) if user_id else None
-    if user is None:
+    if user is None or not user.is_active:
         raise api_error("UNAUTHORIZED")
+    return user
+
+
+async def get_admin_user(user: User = Depends(get_current_user)) -> User:
+    if not user.is_admin:
+        raise api_error("FORBIDDEN")
     return user
 
 
