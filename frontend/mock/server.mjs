@@ -1,0 +1,325 @@
+// docs/api-specification.md를 따르는 확인용 mock 백엔드. 상태는 메모리에만 있다.
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+
+const PORT = Number(process.env.PORT ?? 8000);
+const OPEN = process.env.MARKET_OPEN !== "false";
+const SEED_HISTORY = process.env.SEED_HISTORY === "1";
+const INITIAL_CASH = 100_000_000;
+
+const assets = [
+  ["005930", "삼성전자", "KOSPI", 71300],
+  ["000660", "SK하이닉스", "KOSPI", 182500],
+  ["035420", "NAVER", "KOSPI", 214000],
+  ["035720", "카카오", "KOSPI", 41250],
+  ["247540", "에코프로비엠", "KOSDAQ", 156800],
+  ["900001", "거래정지 테스트", "KOSDAQ", 5000],
+  ["900002", "시세실패 테스트", "KOSDAQ", 5000],
+].map(([symbol, name, market, base], i) => ({
+  asset: { id: i + 1, symbol, name, market, currency: "KRW", is_active: true },
+  base,
+}));
+
+const users = new Map(); // email -> state
+const sessions = new Map(); // token -> email
+
+const dec = (n) => String(n);
+const rate = (n, base) => (base ? ((n / base) * 100).toFixed(2) : "0.00");
+const now = () => new Date().toISOString();
+const feeOf = (amount) => Math.floor((amount * 5) / 10_000);
+const find = (symbol) => assets.find((a) => a.asset.symbol === symbol);
+const priceOf = (a) => a.base + Math.round(a.base * 0.01 * Math.sin(Date.now() / 30_000 + a.asset.id));
+
+class Fail extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.detail = { code, message };
+  }
+}
+
+const invalid = (field, msg) => {
+  const e = new Error(msg);
+  e.status = 422;
+  e.detail = [{ type: "value_error", loc: ["body", field], msg }];
+  return e;
+};
+
+const publicUser = ({ id, email, nickname, created_at }) => ({ id, email, nickname, created_at });
+
+function newUser({ email, password, nickname }) {
+  const state = {
+    id: users.size + 1,
+    email,
+    password,
+    nickname,
+    created_at: now(),
+    balance: INITIAL_CASH,
+    reserved: 0,
+    realized: 0,
+    holdings: new Map(), // symbol -> {quantity, reserved, cost}
+    orders: [],
+    trades: [],
+    history: [],
+  };
+  const days = SEED_HISTORY ? 90 : 0;
+  for (let i = days; i >= 0; i--) {
+    const holdings = i === 0 ? 0 : Math.round(20_000_000 + 3_000_000 * Math.sin(i / 7));
+    const cash = i === 0 ? INITIAL_CASH : 80_000_000;
+    state.history.push({
+      snapshot_date: new Date(Date.now() + 9 * 3_600_000 - i * 86_400_000).toISOString().slice(0, 10),
+      cash_value: dec(cash),
+      holdings_value: dec(holdings),
+      total_value: dec(cash + holdings),
+    });
+  }
+  users.set(email, state);
+  return state;
+}
+
+function placeOrder(user, body) {
+  const { symbol, side, quantity, client_order_id } = body;
+  if (!["BUY", "SELL"].includes(side)) throw invalid("side", "BUY 또는 SELL");
+  if (!Number.isInteger(quantity) || quantity < 1) throw invalid("quantity", "1 이상의 정수");
+  if (!/^[0-9a-f-]{36}$/i.test(client_order_id ?? "")) throw invalid("client_order_id", "UUID");
+
+  const existing = user.orders.find((o) => o.client_order_id === client_order_id);
+  if (existing) return [200, existing];
+
+  const a = find(symbol);
+  if (!a) throw new Fail(404, "ASSET_NOT_FOUND", "종목을 찾을 수 없습니다.");
+  if (symbol === "900002") throw new Fail(502, "MARKET_DATA_ERROR", "시세를 조회하지 못했습니다.");
+  if (OPEN && symbol === "900001") throw new Fail(422, "TRADING_HALTED", "거래정지 종목입니다.");
+
+  const price = priceOf(a);
+  const amount = price * quantity;
+  const fee = feeOf(amount);
+  const holding = user.holdings.get(symbol) ?? { quantity: 0, reserved: 0, cost: 0 };
+  if (side === "BUY" && amount + fee > user.balance - user.reserved)
+    throw new Fail(422, "INSUFFICIENT_CASH", "잔액이 부족합니다.");
+  if (side === "SELL" && quantity > holding.quantity - holding.reserved)
+    throw new Fail(422, "INSUFFICIENT_QUANTITY", "보유 수량이 부족합니다.");
+
+  const order = {
+    id: user.orders.length + 1,
+    client_order_id,
+    symbol,
+    name: a.asset.name,
+    side,
+    quantity,
+    filled_quantity: 0,
+    status: "PENDING",
+    reference_price: dec(price),
+    reserved_amount: !OPEN && side === "BUY" ? dec(amount + fee) : "0",
+    reject_reason: null,
+    created_at: now(),
+    updated_at: now(),
+  };
+  user.orders.unshift(order);
+  user.holdings.set(symbol, holding);
+
+  if (!OPEN) {
+    if (side === "BUY") user.reserved += amount + fee;
+    else holding.reserved += quantity;
+    return [201, order];
+  }
+
+  let realized = null;
+  if (side === "BUY") {
+    user.balance -= amount + fee;
+    holding.quantity += quantity;
+    holding.cost += amount + fee;
+  } else {
+    const cost = (holding.cost * quantity) / holding.quantity;
+    realized = amount - cost - fee;
+    user.balance += amount - fee;
+    user.realized += realized;
+    holding.quantity -= quantity;
+    holding.cost -= cost;
+  }
+  order.status = "FILLED";
+  order.filled_quantity = quantity;
+  user.trades.unshift({
+    id: user.trades.length + 1,
+    order_id: order.id,
+    symbol,
+    name: a.asset.name,
+    side,
+    quantity,
+    price: dec(price),
+    currency: "KRW",
+    fee: dec(fee),
+    total_amount: dec(amount),
+    realized_pnl: realized === null ? null : realized.toFixed(4),
+    created_at: now(),
+  });
+  return [201, order];
+}
+
+function cancelOrder(user, id) {
+  const order = user.orders.find((o) => String(o.id) === id);
+  if (!order) throw new Fail(404, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다.");
+  if (order.status !== "PENDING") throw new Fail(409, "ORDER_NOT_PENDING", "대기 중인 주문이 아닙니다.");
+  if (order.side === "BUY") user.reserved -= Number(order.reserved_amount);
+  else user.holdings.get(order.symbol).reserved -= order.quantity;
+  order.status = "CANCELED";
+  order.updated_at = now();
+  return order;
+}
+
+function portfolio(user) {
+  const holdings = [...user.holdings]
+    .filter(([, h]) => h.quantity > 0)
+    .map(([symbol, h]) => {
+      const a = find(symbol);
+      const price = priceOf(a);
+      const value = price * h.quantity;
+      return {
+        symbol,
+        name: a.asset.name,
+        quantity: h.quantity,
+        reserved_quantity: h.reserved,
+        total_cost: h.cost.toFixed(4),
+        average_price: (h.cost / h.quantity).toFixed(4),
+        current_price: dec(price),
+        value: dec(value),
+        unrealized_pnl: (value - h.cost).toFixed(4),
+        return_rate: rate(value - h.cost, h.cost),
+        quote_captured_at: now(),
+      };
+    });
+  const holdingsValue = holdings.reduce((s, h) => s + Number(h.value), 0);
+  const total = user.balance + holdingsValue;
+  return {
+    balance: dec(user.balance),
+    reserved_amount: dec(user.reserved),
+    available: dec(user.balance - user.reserved),
+    holdings_value: dec(holdingsValue),
+    total_value: dec(total),
+    unrealized_pnl: holdings.reduce((s, h) => s + Number(h.unrealized_pnl), 0).toFixed(4),
+    realized_pnl: user.realized.toFixed(4),
+    principal: dec(INITIAL_CASH),
+    return_rate: rate(total - INITIAL_CASH, INITIAL_CASH),
+    holdings,
+  };
+}
+
+const page = (items, q) => {
+  const limit = Number(q.get("limit") ?? 50);
+  const offset = Number(q.get("offset") ?? 0);
+  return { items: items.slice(offset, offset + limit), total: items.length };
+};
+
+function route(req, url, body, res) {
+  const path = url.pathname.replace(/^\/api/, "");
+  const q = url.searchParams;
+  const is = (method, p) => req.method === method && path === p;
+  const match = (method, re) => (req.method === method ? path.match(re) : null);
+  const startSession = (user) => {
+    const token = randomUUID();
+    sessions.set(token, user.email);
+    res.setHeader("Set-Cookie", `access_token=${token}; HttpOnly; SameSite=Lax; Path=/`);
+  };
+
+  if (is("POST", "/auth/signup")) {
+    if (!body.email?.includes("@")) throw invalid("email", "이메일 형식이 아닙니다.");
+    if (!body.password || body.password.length < 8) throw invalid("password", "8자 이상");
+    if (!body.nickname) throw invalid("nickname", "필수 항목");
+    if (users.has(body.email)) throw new Fail(409, "EMAIL_TAKEN", "이미 가입한 이메일입니다.");
+    const user = newUser(body);
+    startSession(user);
+    return [201, publicUser(user)];
+  }
+  if (is("POST", "/auth/login")) {
+    const user = users.get(body.email);
+    if (!user || user.password !== body.password)
+      throw new Fail(401, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다.");
+    startSession(user);
+    return [200, publicUser(user)];
+  }
+
+  const token = req.headers.cookie?.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
+  const user = users.get(sessions.get(token));
+  if (!user) throw new Fail(401, "NOT_AUTHENTICATED", "로그인이 필요합니다.");
+
+  if (is("POST", "/auth/logout")) {
+    sessions.delete(token);
+    res.setHeader("Set-Cookie", "access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
+    return [204];
+  }
+  if (is("GET", "/auth/me")) return [200, publicUser(user)];
+  if (is("GET", "/account"))
+    return [200, {
+      id: user.id,
+      currency: "KRW",
+      balance: dec(user.balance),
+      reserved_amount: dec(user.reserved),
+      available: dec(user.balance - user.reserved),
+      initial_cash: dec(INITIAL_CASH),
+      created_at: user.created_at,
+    }];
+  if (is("GET", "/assets")) {
+    const query = (q.get("query") ?? "").toLowerCase();
+    const items = assets
+      .map((a) => a.asset)
+      .filter((a) => a.name.toLowerCase().includes(query) || a.symbol.includes(query));
+    return [200, page(items, q)];
+  }
+  let m;
+  if ((m = match("GET", /^\/assets\/([^/]+)$/))) {
+    const a = find(m[1]);
+    if (!a) throw new Fail(404, "ASSET_NOT_FOUND", "종목을 찾을 수 없습니다.");
+    return [200, a.asset];
+  }
+  if ((m = match("GET", /^\/quotes\/([^/]+)$/))) {
+    const a = find(m[1]);
+    if (!a || m[1] === "900002") throw new Fail(502, "MARKET_DATA_ERROR", "시세를 조회하지 못했습니다.");
+    const price = priceOf(a);
+    return [200, {
+      symbol: m[1],
+      price: dec(price),
+      open: dec(a.base),
+      high: dec(Math.max(price, a.base)),
+      low: dec(Math.min(price, a.base)),
+      change: dec(price - a.base),
+      change_rate: rate(price - a.base, a.base),
+      volume: 123456,
+      currency: "KRW",
+      source: "mock",
+      is_realtime: true,
+      captured_at: now(),
+    }];
+  }
+  if (is("GET", "/market/status")) {
+    const later = new Date(Date.now() + 6 * 3_600_000).toISOString();
+    return [200, { is_open: OPEN, closes_at: OPEN ? later : null, next_open_at: OPEN ? null : later }];
+  }
+  if (is("POST", "/orders")) return placeOrder(user, body);
+  if (is("GET", "/orders")) {
+    const status = q.get("status");
+    return [200, page(user.orders.filter((o) => !status || o.status === status), q)];
+  }
+  if ((m = match("POST", /^\/orders\/([^/]+)\/cancel$/))) return [200, cancelOrder(user, m[1])];
+  if (is("GET", "/trades")) return [200, page(user.trades, q)];
+  if (is("GET", "/portfolio")) return [200, portfolio(user)];
+  if (is("GET", "/portfolio/history")) {
+    const from = q.get("from") ?? "";
+    const to = q.get("to") ?? "9999-99-99";
+    return [200, { items: user.history.filter((h) => h.snapshot_date >= from && h.snapshot_date <= to) }];
+  }
+  throw new Fail(404, "NOT_FOUND", "없는 경로입니다.");
+}
+
+createServer(async (req, res) => {
+  let status, data;
+  try {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    [status, data] = route(req, new URL(req.url, "http://localhost"), raw ? JSON.parse(raw) : {}, res);
+  } catch (e) {
+    status = e.status ?? 500;
+    data = { detail: e.detail ?? { code: "MOCK_ERROR", message: e.message } };
+  }
+  res.writeHead(status, data ? { "Content-Type": "application/json" } : {});
+  res.end(data ? JSON.stringify(data) : undefined);
+}).listen(PORT, () => console.log(`mock API http://localhost:${PORT} (market ${OPEN ? "open" : "closed"})`));
