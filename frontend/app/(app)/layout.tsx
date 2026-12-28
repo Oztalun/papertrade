@@ -30,7 +30,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, toLogin);
   }, [router]);
 
-  const { data: user, error } = useApi<User>("/auth/me");
+  const { data: user, error, reload } = useApi<User>("/auth/me");
 
   // 읽지 않은 수는 30초마다, 알림을 읽으면 바로 다시 조회한다.
   const { data: notifications, reload: reloadUnread } = useApi<NotificationPage>(
@@ -55,7 +55,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (!user) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        {error && error.status !== 401 ? <ErrorNote error={error} /> : <Loading />}
+        {error && error.status !== 401 ? (
+          <div className="space-y-3">
+            <ErrorNote error={error} />
+            <button className="btn-ghost" onClick={reload}>
+              다시 시도
+            </button>
+          </div>
+        ) : (
+          <Loading />
+        )}
       </main>
     );
   }
@@ -95,7 +104,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <footer className="mx-auto max-w-5xl px-4 pb-8 text-xs text-slate-400">
-        모의 투자 서비스입니다. 시세는 지연될 수 있으며 투자 정보를 제공하지 않습니다.
+        실제 투자 서비스가 아닌 Mock 시세 데모입니다. 투자 정보를 제공하지 않습니다.{" "}
+        <Link className="underline" href="/policy">
+          이용 정책 및 면책 안내
+        </Link>
       </footer>
     </>
   );

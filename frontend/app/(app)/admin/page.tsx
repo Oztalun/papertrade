@@ -13,7 +13,8 @@ const MAX_GRANT = 1_000_000_000;
 export default function AdminPage() {
   const me = useApi<User>("/auth/me");
   if (me.data && !me.data.is_admin) return <ErrorNote error={{ message: "관리자만 볼 수 있는 화면입니다." }} />;
-  return me.data ? <AdminUsers myId={me.data.id} /> : <Loading />;
+  if (me.data) return <AdminUsers myId={me.data.id} />;
+  return me.error ? <ErrorNote error={me.error} /> : <Loading />;
 }
 
 function AdminUsers({ myId }: { myId: number }) {
