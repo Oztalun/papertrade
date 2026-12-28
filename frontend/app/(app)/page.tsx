@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AssetChart } from "@/components/asset-chart";
 import { Empty, ErrorNote, Loading, Signed, Stat } from "@/components/ui";
 import { useApi } from "@/hooks/use-api";
-import { formatDateTime, formatKRW, formatNumber } from "@/lib/format";
+import { formatDateTime, formatKRW, formatNumber, formatUSD } from "@/lib/format";
 import type { Account, Portfolio } from "@/lib/types";
 
 export default function DashboardPage() {
@@ -35,9 +35,18 @@ export default function DashboardPage() {
             <Stat label="주문 가능 캐시">{formatKRW(p.available)}</Stat>
             <Stat label="대기 주문 예약">{formatKRW(p.reserved_amount)}</Stat>
             <Stat label="주식 평가 금액">{formatKRW(p.holdings_value)}</Stat>
+            <Stat label="USD 잔액">{formatUSD(p.usd_balance)}</Stat>
+            <Stat label="USD 원화 환산">{formatKRW(p.usd_value_krw)}</Stat>
+            <Stat label="환평가 손익">
+              <Signed value={p.fx_unrealized_pnl} />
+            </Stat>
+            <Stat label="환실현 손익">
+              <Signed value={p.fx_realized_pnl} />
+            </Stat>
           </div>
           <p className="text-sm text-slate-500">
             투자 원금 {formatKRW(p.principal)}
+            {p.fx_rate !== null && ` · 적용 환율 1 USD = ${formatKRW(p.fx_rate)}`}
             {account.data && ` · 계좌 개설 ${formatDateTime(account.data.created_at)}`}
           </p>
         </>

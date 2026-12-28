@@ -13,6 +13,7 @@ const links = [
   { href: "/stocks", label: "종목" },
   { href: "/watchlist", label: "관심 종목" },
   { href: "/orders", label: "주문" },
+  { href: "/fx", label: "환전" },
   { href: "/trades", label: "거래 내역" },
   { href: "/rankings", label: "랭킹" },
   { href: "/notifications", label: "알림" },

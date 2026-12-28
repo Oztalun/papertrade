@@ -13,6 +13,11 @@ const WATCHLIST_MAX = Number(process.env.WATCHLIST_MAX ?? 50);
 // 설정하면 대기 중인 지정가 주문이 이 시간(ms) 뒤에 만료된다. mock에는 장 캘린더가 없다.
 const EXPIRE_AFTER_MS = Number(process.env.EXPIRE_AFTER_MS ?? 0);
 
+// 설정하면 환율 조회가 실패한다. 평가는 마지막 환율을 쓴다.
+const FX_FAIL = process.env.FX_FAIL === "1";
+// 1 USD = 원. 소수 둘째 자리까지 움직인다.
+const fxRate = () => Math.round((1400 + 10 * Math.sin(Date.now() / 60_000)) * 100) / 100;
+
 const assets = [
   ["005930", "삼성전자", "KOSPI", 71300],
   ["000660", "SK하이닉스", "KOSPI", 182500],
@@ -81,6 +86,10 @@ function newUser({ email, password, nickname }) {
     history: [],
     watchlist: [], // 최신순 WatchItem
     notifications: [], // 최신순 Notification
+    usdCents: 0,
+    usdCost: 0, // USD 잔액의 원화 취득 원가
+    fxRealized: 0,
+    exchanges: [], // 최신순 FxExchange
   };
   const days = SEED_HISTORY ? 90 : 0;
   for (let i = days; i >= 0; i--) {
@@ -246,6 +255,71 @@ function cancelOrder(user, id) {
   return order;
 }
 
+// 센트 × (환율 × 100) / 10000 = 원
+const usdValueOf = (user) => Math.floor((user.usdCents * Math.round(fxRate() * 100)) / 10_000);
+
+function fxWallet(user) {
+  const value = FX_FAIL ? null : usdValueOf(user);
+  return {
+    krw_available: dec(user.balance - user.reserved),
+    usd_balance: (user.usdCents / 100).toFixed(2),
+    usd_cost_krw: user.usdCost.toFixed(4),
+    usd_value_krw: value === null ? null : dec(value),
+    unrealized_pnl: value === null ? null : (value - user.usdCost).toFixed(4),
+    realized_pnl: user.fxRealized.toFixed(4),
+  };
+}
+
+function exchange(user, { from_currency, to_currency, amount, client_exchange_id }) {
+  const toUsd = from_currency === "KRW" && to_currency === "USD";
+  if (!toUsd && !(from_currency === "USD" && to_currency === "KRW")) throw invalid("to_currency", "KRW와 USD만 환전합니다.");
+  if (!(toUsd ? /^\d+$/ : /^\d+(\.\d{1,2})?$/).test(String(amount))) throw invalid("amount", "KRW는 정수, USD는 소수 둘째 자리까지");
+  if (!/^[0-9a-f-]{36}$/i.test(client_exchange_id ?? "")) throw invalid("client_exchange_id", "UUID");
+  const existing = user.exchanges.find((x) => x.client_exchange_id === client_exchange_id);
+  if (existing) return [200, existing];
+  if (FX_FAIL) throw new Fail(502, "FX_RATE_ERROR", "환율을 조회하지 못했습니다.");
+
+  const sent = toUsd ? Number(amount) : Math.round(Number(amount) * 100); // 원 또는 센트
+  if (sent > (toUsd ? user.balance - user.reserved : user.usdCents))
+    throw new Fail(422, "INSUFFICIENT_CASH", "잔액이 부족합니다.");
+  const rateValue = fxRate();
+  const rateCents = Math.round(rateValue * 100);
+  const fee = Math.floor(sent / 1000);
+  const received = toUsd
+    ? Math.floor(((sent - fee) * 10_000) / rateCents) // 센트
+    : Math.floor(((sent - fee) * rateCents) / 10_000); // 원
+  if (!received) throw new Fail(422, "AMOUNT_TOO_SMALL", "환전 금액이 너무 작습니다.");
+
+  let realized = null;
+  if (toUsd) {
+    user.balance -= sent;
+    user.usdCents += received;
+    user.usdCost += sent;
+  } else {
+    const cost = (user.usdCost * sent) / user.usdCents;
+    realized = received - cost;
+    user.balance += received;
+    user.usdCents -= sent;
+    user.usdCost -= cost;
+    user.fxRealized += realized;
+  }
+  const money = (currency, value) => (currency === "KRW" ? dec(value) : (value / 100).toFixed(2));
+  const result = {
+    id: user.exchanges.length + 1,
+    client_exchange_id,
+    from_currency,
+    to_currency,
+    from_amount: money(from_currency, sent),
+    to_amount: money(to_currency, received),
+    rate: dec(rateValue),
+    fee: money(from_currency, fee),
+    realized_pnl: realized === null ? null : realized.toFixed(4),
+    created_at: now(),
+  };
+  user.exchanges.unshift(result);
+  return [201, result];
+}
+
 function portfolio(user) {
   const holdings = [...user.holdings]
     .filter(([, h]) => h.quantity > 0)
@@ -268,7 +342,8 @@ function portfolio(user) {
       };
     });
   const holdingsValue = holdings.reduce((s, h) => s + Number(h.value), 0);
-  const total = user.balance + holdingsValue;
+  const usdValue = usdValueOf(user);
+  const total = user.balance + holdingsValue + usdValue;
   const principal = INITIAL_CASH + granted(user);
   return {
     balance: dec(user.balance),
@@ -280,6 +355,11 @@ function portfolio(user) {
     realized_pnl: user.realized.toFixed(4),
     principal: dec(principal),
     return_rate: rate(total - principal, principal),
+    usd_balance: (user.usdCents / 100).toFixed(2),
+    usd_value_krw: dec(usdValue),
+    fx_rate: user.usdCents ? dec(fxRate()) : null,
+    fx_unrealized_pnl: (user.usdCents ? usdValue - user.usdCost : 0).toFixed(4),
+    fx_realized_pnl: user.fxRealized.toFixed(4),
     holdings,
   };
 }
@@ -472,6 +552,13 @@ function route(req, url, body, res) {
     n.is_read = true;
     return [204];
   }
+  if (is("GET", "/fx/rate")) {
+    if (FX_FAIL) throw new Fail(502, "FX_RATE_ERROR", "환율을 조회하지 못했습니다.");
+    return [200, { base_currency: "USD", quote_currency: "KRW", rate: dec(fxRate()), source: "mock", captured_at: now() }];
+  }
+  if (is("GET", "/fx/wallet")) return [200, fxWallet(user)];
+  if (is("POST", "/fx/exchange")) return exchange(user, body);
+  if (is("GET", "/fx/exchanges")) return [200, page(user.exchanges, q)];
   if (is("GET", "/portfolio")) return [200, portfolio(user)];
   if (is("GET", "/rankings")) return [200, rankings(user, q)];
   if (is("GET", "/portfolio/history")) {
