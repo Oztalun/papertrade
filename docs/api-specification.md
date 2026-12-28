@@ -1,4 +1,4 @@
-# PaperTrade API 명세 (v0.1~v0.3.1)
+# PaperTrade API 명세 (v0.1~v0.6 일부)
 
 정책의 기준은 `기획서.md`이고, 백엔드와 프론트엔드 사이의 계약은 이 문서다.
 
@@ -78,3 +78,51 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 
 - `MARKET_DATA_PROVIDER=mock`이고 `MARKET_ALWAYS_OPEN=true`이면 장 시간과 무관하게 장중으로 처리한다 (로컬 확인용, 기본 false).
 - 수수료 표시: `floor(price × quantity × 0.0005)`. 최종 검증은 서버가 한다.
+
+## v0.4 ~ v0.6 (환전까지)
+
+정책은 기획서 7.6~7.9를 따른다. 공통 규칙(Decimal 문자열, 목록 형식, 오류 본문)은 위와 같다.
+
+### 타입 변경
+
+- User에 `is_admin: boolean` 추가.
+- Account의 `balance`, `reserved_amount`, `available`은 KRW다.
+- Portfolio에 `usd_balance`, `usd_value_krw`, `fx_rate`, `fx_unrealized_pnl`, `fx_realized_pnl` 추가.
+  `total_value = balance + holdings_value + usd_value_krw`. USD 잔액이 0이면 `usd_value_krw`는 `"0"`이고 `fx_rate`는 null일 수 있다.
+- History의 `cash_value`는 KRW 현금 + USD 원화 환산액이다.
+
+### 타입 추가
+
+- RankingEntry: `{rank, nickname, total_value, return_rate, is_me}`
+- WatchItem: `{symbol, name, market, created_at}`
+- Notification: `{id, type, message, order_id, is_read, created_at}` (type: ORDER_FILLED | ORDER_EXPIRED | ORDER_REJECTED | CASH_GRANT, `order_id`는 없으면 null)
+- AdminUser: `{id, email, nickname, is_admin, is_active, balance, created_at}`
+- FxRate: `{base_currency: "USD", quote_currency: "KRW", rate, source, captured_at}`
+- FxExchange: `{id, client_exchange_id, from_currency, to_currency, from_amount, to_amount, rate, fee, realized_pnl, created_at}`
+- FxWallet: `{krw_available, usd_balance, usd_cost_krw, usd_value_krw, unrealized_pnl, realized_pnl}` (환율 조회 실패 시 `usd_value_krw`, `unrealized_pnl`은 null)
+
+### 엔드포인트
+
+| 메서드 | 경로 | 요청 | 응답 | 오류 code |
+|---|---|---|---|---|
+| GET | /rankings?by=&period= | by: `total_value`(기본) \| `return_rate`, period: `all`(기본) \| `7d` \| `30d` | `{items: [RankingEntry], total, me: RankingEntry \| null}` | |
+| GET | /watchlist | | 목록 WatchItem | |
+| PUT | /watchlist/{symbol} | | 204 (이미 있어도 204) | 404 ASSET_NOT_FOUND, 422 WATCHLIST_FULL |
+| DELETE | /watchlist/{symbol} | | 204 (없어도 204) | |
+| GET | /notifications?unread_only= | | 목록 Notification + `unread_count` | |
+| POST | /notifications/{id}/read | | 204 | 404 NOTIFICATION_NOT_FOUND |
+| POST | /notifications/read-all | | 204 | |
+| GET | /admin/users?query= | 이메일·닉네임 | 목록 AdminUser | 403 FORBIDDEN |
+| POST | /admin/users/{id}/grant | `{amount}` 원 단위 정수, 1 ~ 1,000,000,000 | AdminUser | 403 FORBIDDEN, 404 USER_NOT_FOUND |
+| POST | /admin/users/{id}/active | `{is_active}` | AdminUser | 403 FORBIDDEN, 404 USER_NOT_FOUND, 409 CANNOT_DEACTIVATE_SELF |
+| GET | /fx/rate | | FxRate | 502 FX_RATE_ERROR |
+| GET | /fx/wallet | | FxWallet | |
+| POST | /fx/exchange | `{from_currency, to_currency, amount, client_exchange_id(UUID)}` (KRW↔USD만. amount는 from 통화 금액, KRW는 정수, USD는 소수 둘째 자리까지) | 201 FxExchange. 같은 client_exchange_id 재요청은 200과 기존 결과 | 422 INSUFFICIENT_CASH, 422 AMOUNT_TOO_SMALL, 502 FX_RATE_ERROR |
+| GET | /fx/exchanges | | 목록 FxExchange | |
+
+### 요청 제한
+
+- 초과 시 429 `{"detail": {"code": "RATE_LIMITED", ...}}`와 `Retry-After` 헤더(초).
+- 로그인·가입은 IP당 1분 10회, 주문·환전은 사용자당 1분 60회.
+- 비활성 사용자는 로그인 401 INVALID_CREDENTIALS, 기존 쿠키 요청은 401.
+
