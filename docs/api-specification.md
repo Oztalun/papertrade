@@ -8,6 +8,8 @@
 - 인증: 로그인 시 `access_token` 쿠키 (JWT, httpOnly, SameSite=Lax, Path=/).
   `/api/auth/signup`, `/api/auth/login` 외에는 모두 인증이 필요하고, 없으면 401.
 - 금액, 가격, 비율은 JSON 문자열(Decimal)이다. 수량은 정수, 시각은 UTC ISO 8601이다.
+- 비율(`change_rate`, `return_rate`)의 단위는 퍼센트다. `"1.23"`은 1.23%다.
+- `id`, `order_id`는 모두 JSON 정수다. `client_order_id`만 UUID 문자열이다.
 - 오류 본문: `{"detail": {"code": "INSUFFICIENT_CASH", "message": "잔액이 부족합니다."}}`.
   입력 검증 오류(422)는 FastAPI 기본 형식을 쓴다.
 - 목록은 `?limit=50&offset=0`을 받고 `{"items": [...], "total": 0}`을 반환한다. 최신순이다.
@@ -46,6 +48,18 @@
 | GET | /portfolio/history?from=&to= | 날짜 YYYY-MM-DD (선택) | `{items: [{snapshot_date, cash_value, holdings_value, total_value}]}` 날짜 오름차순 | |
 
 Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, unrealized_pnl, realized_pnl, principal, return_rate, holdings: [Holding]}`
+
+## 주문 거부와 재요청
+
+| 응답 | 주문 저장 | 같은 `client_order_id`로 다시 보내면 |
+|---|---|---|
+| 422 INSUFFICIENT_CASH, INSUFFICIENT_QUANTITY, TRADING_HALTED | `REJECTED`로 저장 | 200과 저장된 `REJECTED` Order. 다시 검증하지 않는다 |
+| 404 ASSET_NOT_FOUND, 422 입력 검증 오류, 502 MARKET_DATA_ERROR | 저장 안 함 | 새 요청으로 처리한다 |
+
+- 거부된 주문을 다시 시도하려면 새 `client_order_id`를 쓴다.
+- 응답을 받지 못했거나(네트워크 오류) 502면 같은 `client_order_id`로 다시 보낸다.
+- 200 응답의 `status`는 `REJECTED`, `PENDING`, `CANCELED`일 수 있으므로 성공으로 간주하지 말고 확인한다.
+- 같은 `client_order_id`에 다른 내용을 보내도 기존 Order를 반환한다.
 
 ## 개발 설정
 
