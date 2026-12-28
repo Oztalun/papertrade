@@ -28,6 +28,7 @@ from app.services.accounts import get_balance
 from app.services.market_calendar import MarketCalendar
 from app.services.market_data.base import MarketDataError
 from app.services.market_data.service import QuoteService
+from app.services.notifications import notify_order
 
 logger = logging.getLogger(__name__)
 
@@ -325,6 +326,7 @@ async def cancel_order(
         closes_at = await calendar.closes_after(session, order.created_at)
         if closes_at and utcnow() >= closes_at:
             order.status = "EXPIRED"
+            await notify_order(session, order)
             await session.commit()
             raise api_error("ORDER_NOT_PENDING")
     order.status = "CANCELED"
@@ -352,6 +354,7 @@ async def fill_pending_order(
     else:
         order.status = "REJECTED"
         order.reject_reason = MESSAGES["INSUFFICIENT_CASH"][1]
+    await notify_order(session, order)
     await session.commit()
 
 
@@ -421,6 +424,7 @@ async def settle_limit_order(
     if closes_at and now >= closes_at:
         _release(order, balance, await _get_holding(session, account_id, order.asset_id))
         order.status = "EXPIRED"
+        await notify_order(session, order)
     elif quote and (opened_at := await calendar.opened_at(session, now)):
         price = pending_fill_price(
             order.side,
@@ -433,6 +437,7 @@ async def settle_limit_order(
             holding = await _get_holding(session, account_id, order.asset_id)
             _release(order, balance, holding)
             await _fill(session, order, balance, holding, quote, price, order.quantity, now)
+            await notify_order(session, order)
     await session.commit()
 
 
