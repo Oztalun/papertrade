@@ -6,6 +6,8 @@ const PORT = Number(process.env.PORT ?? 8000);
 const OPEN = process.env.MARKET_OPEN !== "false";
 const SEED_HISTORY = process.env.SEED_HISTORY === "1";
 const INITIAL_CASH = 100_000_000;
+// 실제 서버는 CLI(make-admin)로 권한을 준다. mock은 이 이메일로 가입하면 관리자다.
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "admin@example.com";
 // 상한 확인용. mock은 종목이 50개가 안 된다.
 const WATCHLIST_MAX = Number(process.env.WATCHLIST_MAX ?? 50);
 // 설정하면 대기 중인 지정가 주문이 이 시간(ms) 뒤에 만료된다. mock에는 장 캘린더가 없다.
@@ -54,7 +56,11 @@ const invalid = (field, msg) => {
   return e;
 };
 
-const publicUser = ({ id, email, nickname, created_at }) => ({ id, email, nickname, created_at });
+const publicUser = ({ id, email, nickname, is_admin, created_at }) => ({ id, email, nickname, is_admin, created_at });
+const adminUser = (u) => ({ ...publicUser(u), is_active: u.is_active, balance: dec(u.balance) });
+const kstDate = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+// 기준 투자 원금 = 가입 지급액 + 관리자 지급액 (기획서 7.3)
+const granted = (u, after = "") => u.grants.reduce((s, g) => (g.date > after ? s + g.amount : s), 0);
 
 function newUser({ email, password, nickname }) {
   const state = {
@@ -62,6 +68,9 @@ function newUser({ email, password, nickname }) {
     email,
     password,
     nickname,
+    is_admin: email === ADMIN_EMAIL,
+    is_active: true,
+    grants: [],
     created_at: now(),
     balance: INITIAL_CASH,
     reserved: 0,
@@ -260,6 +269,7 @@ function portfolio(user) {
     });
   const holdingsValue = holdings.reduce((s, h) => s + Number(h.value), 0);
   const total = user.balance + holdingsValue;
+  const principal = INITIAL_CASH + granted(user);
   return {
     balance: dec(user.balance),
     reserved_amount: dec(user.reserved),
@@ -268,8 +278,8 @@ function portfolio(user) {
     total_value: dec(total),
     unrealized_pnl: holdings.reduce((s, h) => s + Number(h.unrealized_pnl), 0).toFixed(4),
     realized_pnl: user.realized.toFixed(4),
-    principal: dec(INITIAL_CASH),
-    return_rate: rate(total - INITIAL_CASH, INITIAL_CASH),
+    principal: dec(principal),
+    return_rate: rate(total - principal, principal),
     holdings,
   };
 }
@@ -281,13 +291,14 @@ function rankings(me, q) {
   const days = { all: 0, "7d": 7, "30d": 30 }[period];
   if (!["total_value", "return_rate"].includes(by)) throw invalid("by", "total_value 또는 return_rate");
   if (days === undefined) throw invalid("period", "all, 7d, 30d");
-  const startDate = new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10);
+  const startDate = kstDate(Date.now() - days * 86_400_000);
   const entries = [...users.values()]
+    .filter((u) => u.is_active)
     .map((u) => {
       const total = Number(portfolio(u).total_value);
-      // 시작 스냅샷이 없으면 가입 시점(지급액) 기준
+      // 시작 스냅샷이 없으면 가입 시점(지급액) 기준. 지급액은 원금에 더한다.
       const start = days ? u.history.findLast((h) => h.snapshot_date <= startDate) : undefined;
-      const base = start ? Number(start.total_value) : INITIAL_CASH;
+      const base = start ? Number(start.total_value) + granted(u, startDate) : INITIAL_CASH + granted(u);
       return { nickname: u.nickname, total, returns: ((total - base) / base) * 100, is_me: u === me };
     })
     .sort((a, b) => (by === "total_value" ? b.total - a.total : b.returns - a.returns))
@@ -299,6 +310,35 @@ function rankings(me, q) {
       is_me: e.is_me,
     }));
   return { ...page(entries, q), me: entries.find((e) => e.is_me) ?? null };
+}
+
+function adminRoute(admin, req, path, q, body) {
+  if (!admin.is_admin) throw new Fail(403, "FORBIDDEN", "관리자만 사용할 수 있습니다.");
+  if (req.method === "GET" && path === "/admin/users") {
+    const query = (q.get("query") ?? "").toLowerCase();
+    const found = [...users.values()]
+      .filter((u) => u.email.toLowerCase().includes(query) || u.nickname.toLowerCase().includes(query))
+      .reverse();
+    return [200, page(found.map(adminUser), q)];
+  }
+  const m = req.method === "POST" && path.match(/^\/admin\/users\/([^/]+)\/(grant|active)$/);
+  if (!m) throw new Fail(404, "NOT_FOUND", "없는 경로입니다.");
+  const target = [...users.values()].find((u) => String(u.id) === m[1]);
+  if (!target) throw new Fail(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다.");
+  if (m[2] === "grant") {
+    const amount = Number(body.amount);
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000_000)
+      throw invalid("amount", "1 ~ 1,000,000,000 원 단위 정수");
+    target.balance += amount;
+    target.grants.push({ date: kstDate(Date.now()), amount });
+    notify(target, "CASH_GRANT", `가상 캐시 ${amount.toLocaleString("ko-KR")}원이 지급되었습니다.`);
+  } else {
+    if (typeof body.is_active !== "boolean") throw invalid("is_active", "boolean");
+    if (target === admin && !body.is_active)
+      throw new Fail(409, "CANNOT_DEACTIVATE_SELF", "자기 계정은 비활성화할 수 없습니다.");
+    target.is_active = body.is_active;
+  }
+  return [200, adminUser(target)];
 }
 
 const page = (items, q) => {
@@ -329,7 +369,7 @@ function route(req, url, body, res) {
   }
   if (is("POST", "/auth/login")) {
     const user = users.get(body.email);
-    if (!user || user.password !== body.password)
+    if (!user || user.password !== body.password || !user.is_active)
       throw new Fail(401, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다.");
     startSession(user);
     return [200, publicUser(user)];
@@ -337,8 +377,10 @@ function route(req, url, body, res) {
 
   const token = req.headers.cookie?.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
   const user = users.get(sessions.get(token));
-  if (!user) throw new Fail(401, "NOT_AUTHENTICATED", "로그인이 필요합니다.");
+  if (!user?.is_active) throw new Fail(401, "NOT_AUTHENTICATED", "로그인이 필요합니다.");
   sweepLimitOrders(user);
+
+  if (path.startsWith("/admin/")) return adminRoute(user, req, path, q, body);
 
   if (is("POST", "/auth/logout")) {
     sessions.delete(token);

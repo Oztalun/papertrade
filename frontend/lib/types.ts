@@ -5,6 +5,7 @@ export interface User {
   id: number;
   email: string;
   nickname: string;
+  is_admin: boolean;
   created_at: string;
 }
 
@@ -147,6 +148,16 @@ export interface Notification {
 
 export interface NotificationPage extends Page<Notification> {
   unread_count: number;
+}
+
+export interface AdminUser {
+  id: number;
+  email: string;
+  nickname: string;
+  is_admin: boolean;
+  is_active: boolean;
+  balance: Decimal;
+  created_at: string;
 }
 
 export interface Page<T> {
