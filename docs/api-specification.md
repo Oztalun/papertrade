@@ -127,6 +127,11 @@ Portfolio: `{balance, reserved_amount, available, holdings_value, total_value, u
 - `7d`, `30d`의 시작 스냅샷은 오늘(KST)에서 7일, 30일 전 날짜 이하의 가장 최근 것이다.
 - 동점은 먼저 가입한 사용자가 앞 순위다.
 
+### 알림
+
+- `unread_count`는 `unread_only`와 페이지에 관계없이 안 읽은 알림 전체 수다. 응답은 `{"items": [...], "total": 0, "unread_count": 0}`이다.
+- 주문 알림은 접수 뒤 `PENDING`이 된 주문에만 만든다. 접수 응답에서 바로 `FILLED`, `REJECTED`인 주문과 직접 취소한 주문은 알리지 않는다.
+
 ### 요청 제한
 
 - 초과 시 429 `{"detail": {"code": "RATE_LIMITED", ...}}`와 `Retry-After` 헤더(초).

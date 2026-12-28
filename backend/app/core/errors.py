@@ -6,6 +6,7 @@ MESSAGES = {
     "INVALID_CREDENTIALS": (401, "이메일 또는 비밀번호가 올바르지 않습니다."),
     "ASSET_NOT_FOUND": (404, "종목을 찾을 수 없습니다."),
     "ORDER_NOT_FOUND": (404, "주문을 찾을 수 없습니다."),
+    "NOTIFICATION_NOT_FOUND": (404, "알림을 찾을 수 없습니다."),
     "ORDER_NOT_PENDING": (409, "대기 중인 주문이 아닙니다."),
     "INSUFFICIENT_CASH": (422, "잔액이 부족합니다."),
     "INSUFFICIENT_QUANTITY": (422, "매도 가능 수량이 부족합니다."),
