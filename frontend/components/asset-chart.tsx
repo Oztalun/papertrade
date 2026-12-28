@@ -63,7 +63,7 @@ export function AssetChart() {
                     <div className="rounded-lg border border-slate-200 bg-white p-2 text-xs shadow">
                       <p className="text-slate-500">{s.snapshot_date}</p>
                       <p className="font-semibold">총자산 {formatKRW(s.total_value)}</p>
-                      <p>현금 {formatKRW(s.cash_value)}</p>
+                      <p>현금(USD 환산 포함) {formatKRW(s.cash_value)}</p>
                       <p>주식 {formatKRW(s.holdings_value)}</p>
                     </div>
                   );
@@ -87,7 +87,7 @@ export function AssetChart() {
             <thead>
               <tr>
                 <th>날짜</th>
-                <th>현금</th>
+                <th>현금(USD 환산 포함)</th>
                 <th>주식</th>
                 <th>총자산</th>
               </tr>

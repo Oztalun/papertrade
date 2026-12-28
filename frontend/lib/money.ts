@@ -64,3 +64,20 @@ export function kstDateDaysAgo(days: number, now = new Date()): string {
   const shifted = now.getTime() + 9 * 3_600_000 - days * 86_400_000;
   return new Date(shifted).toISOString().slice(0, 10);
 }
+
+/**
+ * 환전 예상 값 (기획서 7.8). 수수료는 보내는 금액의 0.1%, KRW는 원 미만, USD는 센트 미만 절사.
+ * 수수료는 보내는 통화, 받는 금액은 받는 통화 단위의 숫자다.
+ */
+export function estimateExchange(from: "KRW" | "USD", amount: string, rate: string) {
+  const unit = BigInt(10 ** SCALE);
+  const step = (currency: "KRW" | "USD") => (currency === "KRW" ? unit : unit / BigInt(100));
+  const to = from === "KRW" ? "USD" : "KRW";
+  const sent = toUnits(amount || "0");
+  const fee = (sent / BigInt(1000) / step(from)) * step(from);
+  const net = sent - fee;
+  const rateUnits = toUnits(rate);
+  const raw = from === "USD" ? (net * rateUnits) / unit : (net * unit) / rateUnits;
+  const received = (raw / step(to)) * step(to);
+  return { fee: Number(fee) / Number(unit), received: Number(received) / Number(unit) };
+}

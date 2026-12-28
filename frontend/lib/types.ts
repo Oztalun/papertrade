@@ -110,6 +110,11 @@ export interface Portfolio {
   realized_pnl: Decimal;
   principal: Decimal;
   return_rate: Decimal;
+  usd_balance: Decimal;
+  usd_value_krw: Decimal;
+  fx_rate: Decimal | null;
+  fx_unrealized_pnl: Decimal;
+  fx_realized_pnl: Decimal;
   holdings: Holding[];
 }
 
@@ -158,6 +163,38 @@ export interface AdminUser {
   is_active: boolean;
   balance: Decimal;
   created_at: string;
+}
+
+export type Currency = "KRW" | "USD";
+
+export interface FxRate {
+  base_currency: "USD";
+  quote_currency: "KRW";
+  rate: Decimal;
+  source: string;
+  captured_at: string;
+}
+
+export interface FxExchange {
+  id: number;
+  client_exchange_id: string;
+  from_currency: Currency;
+  to_currency: Currency;
+  from_amount: Decimal;
+  to_amount: Decimal;
+  rate: Decimal;
+  fee: Decimal;
+  realized_pnl: Decimal | null;
+  created_at: string;
+}
+
+export interface FxWallet {
+  krw_available: Decimal;
+  usd_balance: Decimal;
+  usd_cost_krw: Decimal;
+  usd_value_krw: Decimal | null;
+  unrealized_pnl: Decimal | null;
+  realized_pnl: Decimal;
 }
 
 export interface Page<T> {

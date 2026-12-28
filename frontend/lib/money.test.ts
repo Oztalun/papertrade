@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  estimateExchange,
   estimateOrder,
   exceedsCash,
   kstDateDaysAgo,
@@ -57,4 +58,15 @@ test("가격 제한폭은 전일 종가의 ±30% 안쪽 호가", () => {
   assert.deepEqual(priceLimits("71300", "300"), { min: 49700, max: 92300 });
   // 전일 종가 9,999 → ceil 7,000, floor 12,998 → 호가 10원
   assert.deepEqual(priceLimits("9989.0000", "-10.0000"), { min: 7000, max: 12990 });
+});
+
+test("환전 수수료 0.1%와 받는 금액은 통화 단위에서 절사", () => {
+  assert.deepEqual(estimateExchange("KRW", "1000000", "1400"), { fee: 1000, received: 713.57 });
+  assert.deepEqual(estimateExchange("USD", "100.55", "1400.5"), { fee: 0.1, received: 140680 });
+  assert.deepEqual(estimateExchange("KRW", "14", "1400"), { fee: 0, received: 0.01 });
+  assert.deepEqual(estimateExchange("KRW", "13", "1400"), { fee: 0, received: 0 });
+});
+
+test("원화보다 큰 달러 환전도 오차 없이 계산", () => {
+  assert.deepEqual(estimateExchange("USD", "0.29", "1000"), { fee: 0, received: 290 });
 });
